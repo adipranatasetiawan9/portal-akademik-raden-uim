@@ -1,0 +1,6 @@
+*.sql
+*.zip
+pusaka-media/*
+!pusaka-media/.htaccess
+pusaka-dokumen/*
+!pusaka-dokumen/.htaccess
