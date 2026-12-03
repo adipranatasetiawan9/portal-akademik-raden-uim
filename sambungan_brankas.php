@@ -1,5 +1,5 @@
 <?php
-// Konfigurasi Koneksi Basis Data Ganda (Termux Lokal & Produksi radenadipranatasetiawan.net)
+// Konfigurasi Koneksi Basis Data Ganda (Termux Lokal & Hosting Produksi)
 // Dirakit oleh R. Adi Pranata Setiawan — Teknik Informatika UIM
 
 declare(strict_types=1);
@@ -9,24 +9,196 @@ function buka_brankas_data(): PDO {
     $mode_lokal = str_contains($host_aktif, '127.0.0.1') || str_contains($host_aktif, 'localhost');
 
     if ($mode_lokal) {
-        // Kredensial Server Lokal Termux
         $db_host = '127.0.0.1';
         $db_nama = 'brankas_raden_uim';
         $db_user = 'raden_it';
         $db_pass = 'keraton2026';
     } else {
-        // Sesuaikan 4 baris ini dengan data MySQL Database di cPanel/Hosting radenadipranatasetiawan.net
-        $db_host = 'localhost';
-        $db_nama = 'nama_db_hosting_anda';
-        $db_user = 'user_db_hosting_anda';
-        $db_pass = 'password_db_hosting_anda';
+        $db_host = 'sql202.infinityfree.com';
+        $db_nama = 'if0_43578752_raden_uim';
+        $db_user = 'if0_43578752';
+        $db_pass = '9a01kCF6mVlK7';
     }
 
-    $jalur_dsn = "mysql:host={$db_host};dbname={$db_nama};charset=utf8mb4";
-    $opsi_pdo = [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-    ];
-    return new PDO($jalur_dsn, $db_user, $db_pass, $opsi_pdo);
+    try {
+        $jalur_dsn = "mysql:host={$db_host};dbname={$db_nama};charset=utf8mb4";
+        $opsi_pdo = [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ];
+        $pdo = new PDO($jalur_dsn, $db_user, $db_pass, $opsi_pdo);
+        rapikan_skema_dan_data($pdo);
+        return $pdo;
+    } catch (PDOException $galat) {
+        die("Koneksi Basis Data Gagal: " . htmlspecialchars($galat->getMessage()));
+    }
+}
+
+function rapikan_skema_dan_data(PDO $pdo): void {
+    try {
+        $kolom = $pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('teknologi_stack', $kolom, true)) {
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN teknologi_stack varchar(255) DEFAULT 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3' AFTER ringkasan_karya");
+        }
+        if (!in_array('jumlah_dilihat', $kolom, true)) {
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN jumlah_dilihat int(11) NOT NULL DEFAULT 0");
+        }
+        if (!in_array('jumlah_unduh', $kolom, true)) {
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN jumlah_unduh int(11) NOT NULL DEFAULT 0");
+        }
+        if (!in_array('jumlah_apresiasi', $kolom, true)) {
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN jumlah_apresiasi int(11) NOT NULL DEFAULT 0");
+        }
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS pengaturan_visual_menu (
+            kode_menu varchar(30) PRIMARY KEY,
+            judul_banner varchar(180) NOT NULL,
+            subjudul_banner text NOT NULL,
+            gambar_banner varchar(255) DEFAULT ''
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS log_aktivitas_kendali (
+            id_log int(11) NOT NULL AUTO_INCREMENT,
+            aksi_judul varchar(180) NOT NULL,
+            alamat_ip varchar(64) DEFAULT '',
+            waktu_catat timestamp NOT NULL DEFAULT current_timestamp(),
+            PRIMARY KEY (id_log)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS pengaturan_sistem (
+            kunci varchar(60) PRIMARY KEY,
+            nilai varchar(120) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // Pembersihan satu kali untuk menghapus angka bawaan palsu & menyelaraskan 1 jurnal TA Dr. Hozairi
+        $cek = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_data_murni_v1'")->fetchColumn();
+        if (!$cek) {
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_dilihat int(11) NOT NULL DEFAULT 0");
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_unduh int(11) NOT NULL DEFAULT 0");
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_apresiasi int(11) NOT NULL DEFAULT 0");
+            $pdo->exec("UPDATE arsip_pusaka_karya SET jumlah_dilihat = 0, jumlah_unduh = 0, jumlah_apresiasi = 0");
+
+            // Pastikan hanya 1 artikel jurnal TA Dr. Hozairi yang berada di pilar penelitian
+            $pdo->exec("UPDATE arsip_pusaka_karya SET pilar_babad = 'perkuliahan' WHERE kategori_karya NOT LIKE '%Jurnal%' AND judul_karya NOT LIKE '%Jurnal%'");
+            $pdo->exec("UPDATE arsip_pusaka_karya SET pilar_babad = 'penelitian' WHERE kategori_karya LIKE '%Jurnal%' OR judul_karya LIKE '%Evaluasi Capaian OBE%'");
+
+            // Perbarui teks trah lengkap pada tabel profil_akademik
+            $kol_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
+            $afiliasi_lengkap = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
+            if (in_array('afiliasi', $kol_profil, true)) {
+                $pdo->prepare("UPDATE profil_akademik SET afiliasi = ?")->execute([$afiliasi_lengkap]);
+            }
+            if (in_array('status_akademik', $kol_profil, true)) {
+                $pdo->prepare("UPDATE profil_akademik SET status_akademik = ?")->execute([$afiliasi_lengkap]);
+            }
+
+            $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_data_murni_v1', '1')");
+        }
+    } catch (Throwable $e) {
+        // Lewati jika tabel belum siap
+    }
+}
+
+function catat_log_kendali(PDO $pdo, string $aksi): void {
+    try {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $pdo->prepare("INSERT INTO log_aktivitas_kendali (aksi_judul, alamat_ip) VALUES (?, ?)")->execute([$aksi, $ip]);
+    } catch (Throwable $e) {
+    }
+}
+
+function tentukan_gambar_karya(array $item, string $base_dir): string {
+    $gambar = trim((string)($item['sampul_gambar'] ?? ''));
+    if ($gambar !== '') {
+        if (str_starts_with($gambar, 'http://') || str_starts_with($gambar, 'https://')) {
+            return $gambar;
+        }
+        if (file_exists($base_dir . '/' . ltrim($gambar, '/'))) {
+            return $gambar;
+        }
+    }
+    return buat_ilustrasi_karya((int)($item['id_pusaka'] ?? 1), (string)($item['judul_karya'] ?? ''), (string)($item['pilar_babad'] ?? 'perkuliahan'));
+}
+
+function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
+    $j_low = strtolower($judul);
+
+    if (str_contains($j_low, 'saw') || str_contains($j_low, 'evaluasi capaian')) {
+        // Ilustrasi Grafik & Matriks Keputusan SAW-OBE
+        $bg1 = '#1e293b'; $bg2 = '#0f172a'; $aksen = '#f59e0b'; $label = 'DECISION MATRIX // SAW & OBE';
+        $elemen = '<rect x="80" y="90" width="640" height="270" rx="16" fill="#0b1120" stroke="#334155" stroke-width="2"/>'
+                . '<rect x="130" y="230" width="55" height="90" rx="6" fill="#38bdf8"/>'
+                . '<rect x="215" y="185" width="55" height="135" rx="6" fill="#10b981"/>'
+                . '<rect x="300" y="145" width="55" height="175" rx="6" fill="#f59e0b"/>'
+                . '<rect x="385" y="165" width="55" height="155" rx="6" fill="#6366f1"/>'
+                . '<polyline points="155,215 240,170 325,130 410,150 560,115" fill="none" stroke="#fbbf24" stroke-width="4"/>'
+                . '<circle cx="560" cy="115" r="8" fill="#fbbf24"/>'
+                . '<rect x="490" y="175" width="185" height="24" rx="5" fill="#1e293b"/>'
+                . '<rect x="490" y="212" width="145" height="24" rx="5" fill="#1e293b"/>'
+                . '<rect x="490" y="249" width="165" height="24" rx="5" fill="#1e293b"/>';
+    } elseif (str_contains($j_low, 'siakad')) {
+        // Ilustrasi Dashboard Sistem Informasi Akademik
+        $bg1 = '#172554'; $bg2 = '#1e3a8a'; $aksen = '#38bdf8'; $label = 'ACADEMIC SYSTEM // SIAKAD OBE';
+        $elemen = '<rect x="70" y="80" width="660" height="290" rx="16" fill="#0f172a" stroke="#3b82f6" stroke-width="2"/>'
+                . '<rect x="70" y="80" width="160" height="290" rx="16" fill="#1e293b"/>'
+                . '<rect x="95" y="115" width="110" height="16" rx="4" fill="#38bdf8"/>'
+                . '<rect x="95" y="150" width="90" height="12" rx="4" fill="#475569"/>'
+                . '<rect x="95" y="175" width="100" height="12" rx="4" fill="#475569"/>'
+                . '<rect x="260" y="115" width="135" height="75" rx="10" fill="#1e3a8a" stroke="#60a5fa"/>'
+                . '<rect x="415" y="115" width="135" height="75" rx="10" fill="#065f46" stroke="#34d399"/>'
+                . '<rect x="570" y="115" width="135" height="75" rx="10" fill="#78350f" stroke="#fbbf24"/>'
+                . '<rect x="260" y="215" width="445" height="125" rx="10" fill="#1e293b"/>';
+    } elseif (str_contains($j_low, 'umkm') || str_contains($j_low, 'pemasaran')) {
+        // Ilustrasi Platform Pemasaran Produk UMKM
+        $bg1 = '#064e3b'; $bg2 = '#047857'; $aksen = '#34d399'; $label = 'DIGITAL COMMERCE // UMKM';
+        $elemen = '<rect x="85" y="85" width="630" height="280" rx="16" fill="#022c22" stroke="#10b981" stroke-width="2"/>'
+                . '<rect x="120" y="120" width="170" height="210" rx="12" fill="#065f46"/>'
+                . '<circle cx="205" cy="185" r="36" fill="#34d399" fill-opacity="0.3" stroke="#34d399" stroke-width="3"/>'
+                . '<rect x="320" y="120" width="170" height="210" rx="12" fill="#065f46"/>'
+                . '<circle cx="405" cy="185" r="36" fill="#fbbf24" fill-opacity="0.3" stroke="#fbbf24" stroke-width="3"/>'
+                . '<rect x="520" y="120" width="160" height="210" rx="12" fill="#065f46"/>'
+                . '<path d="M555 245 L585 205 L615 225 L650 175" fill="none" stroke="#34d399" stroke-width="4"/>';
+    } elseif (str_contains($j_low, 'sig') || str_contains($j_low, 'geografis') || str_contains($j_low, 'sumenep')) {
+        // Ilustrasi Peta Spasial & Koordinat SIG
+        $bg1 = '#134e4a'; $bg2 = '#0f766e'; $aksen = '#2dd4bf'; $label = 'SPATIAL GIS // PEMETAAN KESEHATAN';
+        $elemen = '<rect x="75" y="80" width="650" height="290" rx="16" fill="#042f2e" stroke="#2dd4bf" stroke-width="2"/>'
+                . '<path d="M110 150 Q260 110 380 200 T690 180" fill="none" stroke="#14b8a6" stroke-width="3" stroke-dasharray="8 6"/>'
+                . '<path d="M130 290 Q310 240 460 310 T680 270" fill="none" stroke="#0d9488" stroke-width="3"/>'
+                . '<circle cx="240" cy="165" r="14" fill="#ef4444" stroke="#fff" stroke-width="3"/>'
+                . '<circle cx="430" cy="215" r="16" fill="#f59e0b" stroke="#fff" stroke-width="3"/>'
+                . '<circle cx="595" cy="175" r="14" fill="#10b981" stroke="#fff" stroke-width="3"/>'
+                . '<line x1="240" y1="165" x2="430" y2="215" stroke="#fbbf24" stroke-width="2"/>'
+                . '<line x1="430" y1="215" x2="595" y2="175" stroke="#fbbf24" stroke-width="2"/>';
+    } elseif (str_contains($j_low, '1448h') || str_contains($j_low, 'server')) {
+        // Ilustrasi Server System & Kalender Waktu 1448H
+        $bg1 = '#1e1b4b'; $bg2 = '#312e81'; $aksen = '#a5b4fc'; $label = 'SERVER AUTOMATION // 1448H';
+        $elemen = '<rect x="85" y="85" width="630" height="280" rx="16" fill="#0f172a" stroke="#6366f1" stroke-width="2"/>'
+                . '<circle cx="240" cy="225" r="78" fill="#1e1b4b" stroke="#fbbf24" stroke-width="4"/>'
+                . '<line x1="240" y1="225" x2="240" y2="170" stroke="#fbbf24" stroke-width="4"/>'
+                . '<line x1="240" y1="225" x2="280" y2="225" stroke="#38bdf8" stroke-width="4"/>'
+                . '<rect x="365" y="135" width="305" height="45" rx="8" fill="#1e293b" stroke="#4f46e5"/>'
+                . '<rect x="365" y="200" width="305" height="45" rx="8" fill="#1e293b" stroke="#4f46e5"/>'
+                . '<rect x="365" y="265" width="305" height="45" rx="8" fill="#1e293b" stroke="#4f46e5"/>'
+                . '<circle cx="395" cy="157" r="6" fill="#10b981"/><circle cx="395" cy="222" r="6" fill="#10b981"/><circle cx="395" cy="287" r="6" fill="#fbbf24"/>';
+    } else {
+        // Ilustrasi Blockchain & Rantai Pasok Transfusi Darah
+        $bg1 = '#450a0a'; $bg2 = '#7f1d1d'; $aksen = '#fca5a5'; $label = 'BLOCKCHAIN LEDGER // SUPPLY CHAIN';
+        $elemen = '<rect x="75" y="85" width="650" height="280" rx="16" fill="#1f0707" stroke="#ef4444" stroke-width="2"/>'
+                . '<rect x="115" y="165" width="130" height="120" rx="14" fill="#7f1d1d" stroke="#f87171" stroke-width="2.5"/>'
+                . '<rect x="335" y="165" width="130" height="120" rx="14" fill="#7f1d1d" stroke="#fbbf24" stroke-width="2.5"/>'
+                . '<rect x="555" y="165" width="130" height="120" rx="14" fill="#7f1d1d" stroke="#f87171" stroke-width="2.5"/>'
+                . '<line x1="245" y1="225" x2="335" y2="225" stroke="#fbbf24" stroke-width="4"/>'
+                . '<line x1="465" y1="225" x2="555" y2="225" stroke="#fbbf24" stroke-width="4"/>'
+                . '<circle cx="400" cy="225" r="22" fill="#ef4444"/>';
+    }
+
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">'
+         . '<defs><linearGradient id="bg'.$id.'" x1="0%" y1="0%" x2="100%" y2="100%">'
+         . '<stop offset="0%" stop-color="'.$bg1.'"/><stop offset="100%" stop-color="'.$bg2.'"/></linearGradient></defs>'
+         . '<rect width="800" height="450" fill="url(#bg'.$id.')"/>'
+         . $elemen
+         . '<text x="400" y="48" fill="'.$aksen.'" font-family="sans-serif" font-size="15" font-weight="bold" letter-spacing="2" text-anchor="middle">'.$label.'</text>'
+         . '</svg>';
+    return 'data:image/svg+xml;base64,' . base64_encode($svg);
 }

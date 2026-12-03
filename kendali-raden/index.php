@@ -1,9 +1,13 @@
 <?php
+declare(strict_types=1);
 session_start();
 require_once dirname(__DIR__) . '/sambungan_brankas.php';
+$pdo = buka_brankas_data();
 
-$sandi_resmi = 'keratonuim';
-$pesan_sistem = '';
+$SANDI_KENDALI = 'keratonuim';
+if (empty($_SESSION['csrf_raden'])) {
+    $_SESSION['csrf_raden'] = bin2hex(random_bytes(16));
+}
 
 if (isset($_GET['keluar'])) {
     session_destroy();
@@ -11,353 +15,538 @@ if (isset($_GET['keluar'])) {
     exit;
 }
 
-if (isset($_POST['sandi_masuk'])) {
-    if ($_POST['sandi_masuk'] === $sandi_resmi) {
-        $_SESSION['akses_raden'] = true;
+$pesan_status = '';
+$tipe_alert = 'success';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi_login'])) {
+    if (hash_equals($SANDI_KENDALI, trim((string)($_POST['kata_sandi'] ?? '')))) {
+        $_SESSION['akses_kendali_raden'] = true;
+        catat_log_kendali($pdo, 'Login pengelola berhasil');
+        header('Location: index.php');
+        exit;
     } else {
-        $pesan_sistem = 'Kata sandi ruang kendali tidak sesuai.';
+        $pesan_status = 'Kata sandi pengelola tidak sesuai.';
+        $tipe_alert = 'danger';
     }
 }
 
-$brankas = buka_brankas_data();
+$sudah_masuk = !empty($_SESSION['akses_kendali_raden']);
 
-// Pembaruan Profil Akademik & Foto Profil
-if (!empty($_SESSION['akses_raden']) && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_profil'])) {
-    $nama_lengkap      = trim($_POST['nama_lengkap'] ?? '');
-    $subjudul_akademik = trim($_POST['subjudul_akademik'] ?? '');
-    $kutipan_gerbang   = trim($_POST['kutipan_gerbang'] ?? '');
-    $riwayat           = trim($_POST['riwayat_pendidikan'] ?? '');
-    $narasi            = trim($_POST['narasi_profil'] ?? '');
-
-    $profil_lama = $brankas->query("SELECT foto_profil FROM profil_akademik WHERE id_profil = 1")->fetch();
-    $foto_profil = $profil_lama['foto_profil'] ?? 'pusaka-media/profil-raden.jpg';
-
-    if (!empty($_FILES['foto_profil_baru']['name']) && $_FILES['foto_profil_baru']['error'] === UPLOAD_ERR_OK) {
-        $ekstensi = strtolower(pathinfo($_FILES['foto_profil_baru']['name'], PATHINFO_EXTENSION));
-        if (in_array($ekstensi, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-            $nama_foto = 'profil_raden_' . time() . '.' . $ekstensi;
-            $tujuan_foto = dirname(__DIR__) . '/pusaka-media/' . $nama_foto;
-            if (move_uploaded_file($_FILES['foto_profil_baru']['tmp_name'], $tujuan_foto)) {
-                $foto_profil = 'pusaka-media/' . $nama_foto;
+if ($sudah_masuk && isset($_GET['ekspor_sql'])) {
+    header('Content-Type: application/sql; charset=utf-8');
+    header('Content-Disposition: attachment; filename="cadangan_raden_uim_' . date('Ymd_His') . '.sql"');
+    $out = "-- Cadangan Basis Data R. ADI PRANATA SETIAWAN\n-- Waktu: " . date('Y-m-d H:i:s') . "\n\n";
+    foreach (['arsip_pusaka_karya', 'profil_akademik', 'pengaturan_visual_menu'] as $tbl) {
+        try {
+            $rows = $pdo->query("SELECT * FROM `{$tbl}`")->fetchAll();
+            $out .= "-- Tabel: {$tbl} (" . count($rows) . " baris)\n";
+            foreach ($rows as $r) {
+                $cols = implode('`, `', array_keys($r));
+                $vals = implode(', ', array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), array_values($r)));
+                $out .= "REPLACE INTO `{$tbl}` (`{$cols}`) VALUES ({$vals});\n";
             }
-        }
+            $out .= "\n";
+        } catch (Throwable $e) {}
     }
-
-    $stmt_profil = $brankas->prepare(
-        "UPDATE profil_akademik SET
-            nama_lengkap = :nama,
-            subjudul_akademik = :subjudul,
-            kutipan_gerbang = :kutipan,
-            riwayat_pendidikan = :riwayat,
-            narasi_profil = :narasi,
-            foto_profil = :foto
-         WHERE id_profil = 1"
-    );
-    $stmt_profil->execute([
-        ':nama'     => $nama_lengkap,
-        ':subjudul' => $subjudul_akademik,
-        ':kutipan'  => $kutipan_gerbang,
-        ':riwayat'  => $riwayat,
-        ':narasi'   => $narasi,
-        ':foto'     => $foto_profil,
-    ]);
-    $pesan_sistem = 'Profil akademik dan foto profil berhasil diperbarui.';
-}
-
-// Simpan Karya Baru atau Pembaruan (Sunting) Karya Lama
-if (!empty($_SESSION['akses_raden']) && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_karya'])) {
-    $id_edit  = (int) ($_POST['id_pusaka'] ?? 0);
-    $pilar    = $_POST['pilar_babad'] ?? 'perkuliahan';
-    $kategori = $_POST['kategori_karya'] ?? 'Proyek Aplikasi';
-    $tahun    = trim($_POST['tahun_akademik'] ?? '2026');
-    $judul    = trim($_POST['judul_karya'] ?? '');
-    $ringkas  = trim($_POST['ringkasan_karya'] ?? '');
-    $demo     = trim($_POST['tautan_demo'] ?? '');
-    $github   = trim($_POST['tautan_github'] ?? '');
-    $sampul   = trim($_POST['sampul_url'] ?? '');
-
-    $data_lama = null;
-    if ($id_edit > 0) {
-        $cek = $brankas->prepare("SELECT * FROM arsip_pusaka_karya WHERE id_pusaka = :id");
-        $cek->execute([':id' => $id_edit]);
-        $data_lama = $cek->fetch();
-    }
-
-    if ($sampul === '') {
-        $sampul = $data_lama['sampul_gambar'] ?? 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=800&q=80';
-    }
-
-    if (!empty($_FILES['berkas_gambar']['name']) && $_FILES['berkas_gambar']['error'] === UPLOAD_ERR_OK) {
-        $ekstensi = strtolower(pathinfo($_FILES['berkas_gambar']['name'], PATHINFO_EXTENSION));
-        if (in_array($ekstensi, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-            $nama_baru = 'sampul_' . time() . '.' . $ekstensi;
-            $tujuan = dirname(__DIR__) . '/pusaka-media/' . $nama_baru;
-            if (move_uploaded_file($_FILES['berkas_gambar']['tmp_name'], $tujuan)) {
-                $sampul = 'pusaka-media/' . $nama_baru;
-            }
-        }
-    }
-
-    $jalur_dokumen = $data_lama['berkas_dokumen'] ?? null;
-    if (!empty($_FILES['berkas_tugas']['name']) && $_FILES['berkas_tugas']['error'] === UPLOAD_ERR_OK) {
-        $ekstensi_dok = strtolower(pathinfo($_FILES['berkas_tugas']['name'], PATHINFO_EXTENSION));
-        $izin_dokumen = ['pdf', 'doc', 'docx', 'zip', 'rar', 'ppt', 'pptx', 'xls', 'xlsx'];
-        if (in_array($ekstensi_dok, $izin_dokumen, true)) {
-            $nama_asli_bersih = preg_replace('/[^a-zA-Z0-9_-]/', '_', pathinfo($_FILES['berkas_tugas']['name'], PATHINFO_FILENAME));
-            $nama_dok_baru = $nama_asli_bersih . '_' . time() . '.' . $ekstensi_dok;
-            $tujuan_dok = dirname(__DIR__) . '/pusaka-dokumen/' . $nama_dok_baru;
-            if (move_uploaded_file($_FILES['berkas_tugas']['tmp_name'], $tujuan_dok)) {
-                $jalur_dokumen = 'pusaka-dokumen/' . $nama_dok_baru;
-            }
-        }
-    }
-
-    if ($judul !== '' && $ringkas !== '') {
-        if ($id_edit > 0 && $data_lama) {
-            $stmt = $brankas->prepare(
-                "UPDATE arsip_pusaka_karya SET
-                    pilar_babad = :pilar,
-                    kategori_karya = :kategori,
-                    tahun_akademik = :tahun,
-                    judul_karya = :judul,
-                    ringkasan_karya = :ringkas,
-                    sampul_gambar = :sampul,
-                    berkas_dokumen = :dokumen,
-                    tautan_demo = :demo,
-                    tautan_github = :github
-                 WHERE id_pusaka = :id"
-            );
-            $stmt->execute([
-                ':pilar'    => $pilar,
-                ':kategori' => $kategori,
-                ':tahun'    => $tahun,
-                ':judul'    => $judul,
-                ':ringkas'  => $ringkas,
-                ':sampul'   => $sampul,
-                ':dokumen'  => $jalur_dokumen,
-                ':demo'     => $demo !== '' ? $demo : null,
-                ':github'   => $github !== '' ? $github : null,
-                ':id'       => $id_edit,
-            ]);
-            $pesan_sistem = 'Perubahan data proyek/jurnal berhasil disimpan.';
-        } else {
-            $stmt = $brankas->prepare(
-                "INSERT INTO arsip_pusaka_karya (pilar_babad, kategori_karya, tahun_akademik, judul_karya, ringkasan_karya, sampul_gambar, berkas_dokumen, tautan_demo, tautan_github)
-                 VALUES (:pilar, :kategori, :tahun, :judul, :ringkas, :sampul, :dokumen, :demo, :github)"
-            );
-            $stmt->execute([
-                ':pilar'    => $pilar,
-                ':kategori' => $kategori,
-                ':tahun'    => $tahun,
-                ':judul'    => $judul,
-                ':ringkas'  => $ringkas,
-                ':sampul'   => $sampul,
-                ':dokumen'  => $jalur_dokumen,
-                ':demo'     => $demo !== '' ? $demo : null,
-                ':github'   => $github !== '' ? $github : null,
-            ]);
-            $pesan_sistem = 'Data proyek/tugas/jurnal baru berhasil diunggah ke server.';
-        }
-    }
-}
-
-if (!empty($_SESSION['akses_raden']) && isset($_GET['hapus'])) {
-    $id_hapus = (int) $_GET['hapus'];
-    $stmt = $brankas->prepare("DELETE FROM arsip_pusaka_karya WHERE id_pusaka = :id");
-    $stmt->execute([':id' => $id_hapus]);
-    header('Location: index.php');
+    catat_log_kendali($pdo, 'Mengunduh cadangan database SQL');
+    echo $out;
     exit;
 }
 
-$item_sunting = null;
-if (!empty($_SESSION['akses_raden']) && isset($_GET['sunting'])) {
-    $id_sunting = (int) $_GET['sunting'];
-    $stmt_s = $brankas->prepare("SELECT * FROM arsip_pusaka_karya WHERE id_pusaka = :id");
-    $stmt_s->execute([':id' => $id_sunting]);
-    $item_sunting = $stmt_s->fetch();
-}
+if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $token_valid = hash_equals($_SESSION['csrf_raden'], (string)($_POST['csrf_token'] ?? ''));
+    if (!$token_valid) {
+        $pesan_status = 'Token sesi tidak valid. Silakan muat ulang halaman.';
+        $tipe_alert = 'danger';
+    } else {
+        $dir_media = dirname(__DIR__) . '/pusaka-media/';
+        $dir_dok = dirname(__DIR__) . '/pusaka-dokumen/';
+        if (!is_dir($dir_media)) mkdir($dir_media, 0755, true);
+        if (!is_dir($dir_dok)) mkdir($dir_dok, 0755, true);
 
-$profil_aktif = $brankas->query("SELECT * FROM profil_akademik WHERE id_profil = 1")->fetch();
-$semua_data   = $brankas->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka DESC")->fetchAll();
+        if (isset($_POST['unggah_karya'])) {
+            $pilar = $_POST['pilar_babad'] ?? 'perkuliahan';
+            $kat = trim($_POST['kategori_karya'] ?? 'Proyek Aplikasi');
+            $tahun = trim($_POST['tahun_akademik'] ?? date('Y'));
+            $judul = trim($_POST['judul_karya'] ?? '');
+            $ringkasan = trim($_POST['ringkasan_karya'] ?? '');
+            $stack = trim($_POST['teknologi_stack'] ?? 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3');
+            $demo = trim($_POST['tautan_demo'] ?? '');
+            $github = trim($_POST['tautan_github'] ?? '');
+            $sampul = trim($_POST['url_sampul'] ?? '');
+            $berkas = '';
+
+            if (!empty($_FILES['file_sampul']['name']) && $_FILES['file_sampul']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['file_sampul']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'sampul_' . time() . '_' . random_int(100, 999) . '.' . $ext;
+                    if (move_uploaded_file($_FILES['file_sampul']['tmp_name'], $dir_media . $nama_baru)) {
+                        $sampul = 'pusaka-media/' . $nama_baru;
+                    }
+                }
+            }
+            if (!empty($_FILES['file_dokumen']['name']) && $_FILES['file_dokumen']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['file_dokumen']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['pdf', 'doc', 'docx', 'zip', 'pptx', 'xlsx'], true)) {
+                    $nama_baru = 'dok_' . time() . '_' . random_int(100, 999) . '.' . $ext;
+                    if (move_uploaded_file($_FILES['file_dokumen']['tmp_name'], $dir_dok . $nama_baru)) {
+                        $berkas = 'pusaka-dokumen/' . $nama_baru;
+                    }
+                }
+            }
+
+            if ($judul !== '' && $ringkasan !== '') {
+                $sql = "INSERT INTO arsip_pusaka_karya (pilar_babad, kategori_karya, tahun_akademik, judul_karya, ringkasan_karya, teknologi_stack, sampul_gambar, berkas_dokumen, tautan_demo, tautan_github, jumlah_dilihat, jumlah_unduh, jumlah_apresiasi)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)";
+                $pdo->prepare($sql)->execute([$pilar, $kat, $tahun, $judul, $ringkasan, $stack, $sampul, $berkas ?: null, $demo ?: null, $github ?: null]);
+                catat_log_kendali($pdo, 'Menambahkan karya: ' . mb_strimwidth($judul, 0, 60, '...'));
+                $pesan_status = 'Arsip karya baru berhasil disimpan ke server.';
+            }
+        }
+
+        if (isset($_POST['simpan_edit_karya'])) {
+            $id_edit = (int)($_POST['id_pusaka'] ?? 0);
+            $pilar = $_POST['pilar_babad'] ?? 'perkuliahan';
+            $kat = trim($_POST['kategori_karya'] ?? 'Proyek Aplikasi');
+            $tahun = trim($_POST['tahun_akademik'] ?? date('Y'));
+            $judul = trim($_POST['judul_karya'] ?? '');
+            $ringkasan = trim($_POST['ringkasan_karya'] ?? '');
+            $stack = trim($_POST['teknologi_stack'] ?? '');
+            $demo = trim($_POST['tautan_demo'] ?? '');
+            $github = trim($_POST['tautan_github'] ?? '');
+
+            $lama = $pdo->prepare("SELECT sampul_gambar FROM arsip_pusaka_karya WHERE id_pusaka = ?");
+            $lama->execute([$id_edit]);
+            $sampul = (string)$lama->fetchColumn();
+
+            if (!empty($_FILES['edit_sampul']['name']) && $_FILES['edit_sampul']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['edit_sampul']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'sampul_' . time() . '_' . random_int(100, 999) . '.' . $ext;
+                    if (move_uploaded_file($_FILES['edit_sampul']['tmp_name'], $dir_media . $nama_baru)) {
+                        $sampul = 'pusaka-media/' . $nama_baru;
+                    }
+                }
+            }
+
+            $sql = "UPDATE arsip_pusaka_karya SET pilar_babad=?, kategori_karya=?, tahun_akademik=?, judul_karya=?, ringkasan_karya=?, teknologi_stack=?, sampul_gambar=?, tautan_demo=?, tautan_github=? WHERE id_pusaka=?";
+            $pdo->prepare($sql)->execute([$pilar, $kat, $tahun, $judul, $ringkasan, $stack, $sampul, $demo ?: null, $github ?: null, $id_edit]);
+            catat_log_kendali($pdo, 'Menyunting arsip #' . $id_edit);
+            $pesan_status = 'Perubahan pada arsip #' . $id_edit . ' berhasil disimpan.';
+        }
+
+        if (isset($_POST['hapus_karya'])) {
+            $id_hapus = (int)($_POST['id_pusaka'] ?? 0);
+            $pdo->prepare("DELETE FROM arsip_pusaka_karya WHERE id_pusaka = ?")->execute([$id_hapus]);
+            catat_log_kendali($pdo, 'Menghapus arsip #' . $id_hapus);
+            $pesan_status = 'Arsip #' . $id_hapus . ' telah dihapus.';
+            $tipe_alert = 'warning';
+        }
+
+        if (isset($_POST['simpan_banner_menu'])) {
+            $kode_menu = $_POST['kode_menu'] ?? 'perkuliahan';
+            $j_banner = trim($_POST['judul_banner'] ?? '');
+            $s_banner = trim($_POST['subjudul_banner'] ?? '');
+            $cek = $pdo->prepare("SELECT gambar_banner FROM pengaturan_visual_menu WHERE kode_menu = ?");
+            $cek->execute([$kode_menu]);
+            $g_banner = (string)$cek->fetchColumn();
+
+            if (!empty($_FILES['file_banner_menu']['name']) && $_FILES['file_banner_menu']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['file_banner_menu']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'banner_' . $kode_menu . '_' . time() . '.' . $ext;
+                    if (move_uploaded_file($_FILES['file_banner_menu']['tmp_name'], $dir_media . $nama_baru)) {
+                        $g_banner = 'pusaka-media/' . $nama_baru;
+                    }
+                }
+            }
+            $pdo->prepare("REPLACE INTO pengaturan_visual_menu (kode_menu, judul_banner, subjudul_banner, gambar_banner) VALUES (?, ?, ?, ?)")
+                ->execute([$kode_menu, $j_banner, $s_banner, $g_banner]);
+            catat_log_kendali($pdo, 'Memperbarui banner menu ' . strtoupper($kode_menu));
+            $pesan_status = 'Banner menu ' . strtoupper($kode_menu) . ' berhasil diperbarui.';
+        }
+
+        if (isset($_POST['simpan_profil'])) {
+            $kolom_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
+            $set_parts = [];
+            $params = [];
+            $peta = [
+                'nama_lengkap' => $_POST['nama_lengkap'] ?? '',
+                'nama_gelar' => $_POST['nama_lengkap'] ?? '',
+                'afiliasi' => $_POST['afiliasi'] ?? '',
+                'status_akademik' => $_POST['afiliasi'] ?? '',
+                'kutipan_utama' => $_POST['kutipan_utama'] ?? '',
+                'kutipan_banner' => $_POST['kutipan_utama'] ?? '',
+                'riwayat_kompetensi' => $_POST['riwayat_kompetensi'] ?? '',
+                'daftar_riwayat' => $_POST['riwayat_kompetensi'] ?? '',
+                'biografi_singkat' => $_POST['biografi_singkat'] ?? '',
+                'narasi_biografi' => $_POST['biografi_singkat'] ?? '',
+            ];
+            foreach ($peta as $col => $val) {
+                if (in_array($col, $kolom_profil, true)) {
+                    $set_parts[] = "`{$col}` = ?";
+                    $params[] = trim($val);
+                }
+            }
+            if (!empty($_FILES['foto_profil_baru']['name']) && $_FILES['foto_profil_baru']['error'] === UPLOAD_ERR_OK && in_array('foto_profil', $kolom_profil, true)) {
+                $ext = strtolower(pathinfo($_FILES['foto_profil_baru']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'profil_raden_' . time() . '.' . $ext;
+                    if (move_uploaded_file($_FILES['foto_profil_baru']['tmp_name'], $dir_media . $nama_baru)) {
+                        $set_parts[] = "`foto_profil` = ?";
+                        $params[] = 'pusaka-media/' . $nama_baru;
+                    }
+                }
+            }
+            if (!empty($set_parts)) {
+                $pdo->prepare("UPDATE profil_akademik SET " . implode(', ', $set_parts))->execute($params);
+                catat_log_kendali($pdo, 'Memperbarui profil akademik');
+                $pesan_status = 'Profil akademik berhasil diperbarui.';
+            }
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ruang Kendali Server &amp; Publikasi | R. Adi Pranata Setiawan</title>
+    <title>Ruang Kendali — R. ADI PRANATA SETIAWAN</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: var(--bs-tertiary-bg); }
+        h1, h2, h3, h4, h5, .font-heading { font-family: 'Lora', serif; }
+        .navbar-custom { background-color: #0f172a; border-bottom: 3px solid #d97706; }
+        .card-clean {
+            background-color: var(--bs-body-bg);
+            border: 1px solid var(--bs-border-color);
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+        }
+    </style>
 </head>
-<body class="bg-light">
+<body>
 
-<nav class="navbar navbar-dark bg-dark border-bottom">
-    <div class="container">
-        <span class="navbar-brand fw-bold">RUANG KENDALI SERVER &amp; PUBLIKASI</span>
-        <div class="d-flex gap-2">
-            <a href="../index.php" class="btn btn-sm btn-outline-light rounded-1">Lihat Website</a>
-            <?php if (!empty($_SESSION['akses_raden'])): ?>
-                <a href="?keluar=1" class="btn btn-sm btn-danger rounded-1">Keluar</a>
+<?php if (!$sudah_masuk): ?>
+    <div class="container min-vh-100 d-flex flex-column justify-content-center align-items-center py-4">
+        <div class="card-clean p-4 p-sm-5 w-100" style="max-width: 420px;">
+            <div class="text-center mb-4">
+                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-warning-subtle text-warning-emphasis mb-3" style="width:56px;height:56px;">
+                    <i class="bi bi-shield-lock fs-3"></i>
+                </span>
+                <h1 class="h4 fw-bold mb-1">Otentikasi Pengelola</h1>
+                <p class="small text-body-secondary mb-0">R. ADI PRANATA SETIAWAN</p>
+            </div>
+
+            <?php if ($pesan_status): ?>
+                <div class="alert alert-<?= $tipe_alert ?> small py-2"><?= htmlspecialchars($pesan_status) ?></div>
             <?php endif; ?>
+
+            <form method="POST" autocomplete="off">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Kata Sandi Pengelola</label>
+                    <div class="input-group">
+                        <input type="password" name="kata_sandi" id="inputSandiLogin" class="form-control" placeholder="Masukkan kata sandi..." required autofocus>
+                        <button class="btn btn-outline-secondary" type="button" onclick="toggleSandi()"><i class="bi bi-eye" id="ikonMata"></i></button>
+                    </div>
+                </div>
+                <button type="submit" name="aksi_login" class="btn btn-warning fw-semibold w-100 mb-3">
+                    Masuk Ruang Kendali
+                </button>
+                <div class="text-center">
+                    <a href="../index.php" class="small text-body-secondary text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Kembali ke Website</a>
+                </div>
+            </form>
         </div>
     </div>
-</nav>
-
-<div class="container my-4">
-    <?php if ($pesan_sistem !== ''): ?>
-        <div class="alert alert-success border rounded-1"><?= htmlspecialchars($pesan_sistem) ?></div>
-    <?php endif; ?>
-
-    <?php if (empty($_SESSION['akses_raden'])): ?>
-        <div class="row justify-content-center mt-5">
-            <div class="col-md-4">
-                <form method="POST" class="card p-4 border rounded-1 shadow-sm bg-white">
-                    <h1 class="h5 fw-bold mb-3">Otentikasi Pengelola</h1>
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold">Kata Sandi Pengelola</label>
-                        <input type="password" name="sandi_masuk" class="form-control rounded-1" placeholder="Masukkan kata sandi..." required>
-                    </div>
-                    <button type="submit" class="btn btn-dark w-100 rounded-1">Masuk Ruang Kendali</button>
-                </form>
+    <script>
+    function toggleSandi() {
+        const inp = document.getElementById('inputSandiLogin');
+        const ico = document.getElementById('ikonMata');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        ico.className = inp.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
+    }
+    </script>
+<?php else:
+    $semua_karya = $pdo->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka ASC")->fetchAll();
+    $profil_raw = $pdo->query("SELECT * FROM profil_akademik LIMIT 1")->fetch() ?: [];
+    $log_terbaru = $pdo->query("SELECT * FROM log_aktivitas_kendali ORDER BY id_log DESC LIMIT 12")->fetchAll();
+    $total_unduh = array_sum(array_column($semua_karya, 'jumlah_unduh'));
+    $total_apr = array_sum(array_column($semua_karya, 'jumlah_apresiasi'));
+    $total_riset = count(array_filter($semua_karya, fn($r) => ($r['pilar_babad'] ?? '') === 'penelitian'));
+?>
+    <nav class="navbar navbar-dark navbar-custom py-3">
+        <div class="container">
+            <span class="navbar-brand fw-bold small mb-0">RUANG KENDALI — R. ADI PRANATA SETIAWAN</span>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="?ekspor_sql=1" class="btn btn-sm btn-outline-warning"><i class="bi bi-database-down me-1"></i>Cadangan SQL</a>
+                <a href="../index.php" target="_blank" class="btn btn-sm btn-outline-light">Lihat Website</a>
+                <a href="?keluar=1" class="btn btn-sm btn-danger">Keluar</a>
             </div>
         </div>
-    <?php else: ?>
-        <div class="row g-4">
-            <div class="col-lg-5">
-                <form method="POST" enctype="multipart/form-data" class="card p-4 border rounded-1 shadow-sm bg-white mb-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h2 class="h5 fw-bold mb-0">
-                            <i class="bi bi-cloud-arrow-up text-primary"></i>
-                            <?= $item_sunting ? 'Sunting Arsip #' . (int) $item_sunting['id_pusaka'] : 'Unggah Tugas, Proyek & Jurnal' ?>
-                        </h2>
-                        <?php if ($item_sunting): ?>
-                            <a href="index.php" class="btn btn-sm btn-outline-secondary rounded-1">Batal</a>
-                        <?php endif; ?>
-                    </div>
-                    <input type="hidden" name="simpan_karya" value="1">
-                    <input type="hidden" name="id_pusaka" value="<?= (int) ($item_sunting['id_pusaka'] ?? 0) ?>">
+    </nav>
 
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Pilar Utama</label>
-                        <?php $p_val = $item_sunting['pilar_babad'] ?? 'perkuliahan'; ?>
-                        <select name="pilar_babad" class="form-select form-select-sm rounded-1">
-                            <option value="perkuliahan" <?= $p_val === 'perkuliahan' ? 'selected' : '' ?>>Perkuliahan (Tugas Harian / Proyek Kuliah)</option>
-                            <option value="penelitian" <?= $p_val === 'penelitian' ? 'selected' : '' ?>>Penelitian (Jurnal Scopus / SINTA 1 / Skripsi)</option>
-                            <option value="pendidikan" <?= $p_val === 'pendidikan' ? 'selected' : '' ?>>Pendidikan (Modul / Materi Akademik)</option>
-                            <option value="pengabdian" <?= $p_val === 'pengabdian' ? 'selected' : '' ?>>Pengabdian (Program Masyarakat / UMKM)</option>
-                        </select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Jenis Kategori Luaran</label>
-                        <?php $k_val = $item_sunting['kategori_karya'] ?? 'Proyek Aplikasi'; ?>
-                        <select name="kategori_karya" class="form-select form-select-sm rounded-1">
-                            <option value="Proyek Aplikasi" <?= $k_val === 'Proyek Aplikasi' ? 'selected' : '' ?>>Proyek Aplikasi</option>
-                            <option value="Tugas Harian" <?= $k_val === 'Tugas Harian' ? 'selected' : '' ?>>Tugas Harian Mata Kuliah</option>
-                            <option value="Jurnal Ilmiah Scopus / SINTA 1" <?= $k_val === 'Jurnal Ilmiah Scopus / SINTA 1' ? 'selected' : '' ?>>Jurnal Ilmiah Scopus / SINTA 1</option>
-                            <option value="Modul & Bahan Ajar" <?= $k_val === 'Modul & Bahan Ajar' ? 'selected' : '' ?>>Modul &amp; Bahan Ajar</option>
-                        </select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Tahun Akademik</label>
-                        <input type="text" name="tahun_akademik" value="<?= htmlspecialchars($item_sunting['tahun_akademik'] ?? '2026') ?>" class="form-control form-control-sm rounded-1" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Judul Proyek / Tugas / Artikel Jurnal</label>
-                        <input type="text" name="judul_karya" value="<?= htmlspecialchars($item_sunting['judul_karya'] ?? '') ?>" class="form-control form-control-sm rounded-1" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Abstrak / Ringkasan Penjelasan</label>
-                        <textarea name="ringkasan_karya" rows="3" class="form-control form-control-sm rounded-1" required><?= htmlspecialchars($item_sunting['ringkasan_karya'] ?? '') ?></textarea>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold text-success">Unggah Berkas Tugas / Jurnal (PDF, DOCX, ZIP, PPTX)</label>
-                        <input type="file" name="berkas_tugas" accept=".pdf,.doc,.docx,.zip,.rar,.ppt,.pptx,.xls,.xlsx" class="form-control form-control-sm rounded-1">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Unggah Foto Sampul (Dari Galeri HP)</label>
-                        <input type="file" name="berkas_gambar" accept="image/*" class="form-control form-control-sm rounded-1">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Atau Tautan Gambar URL (Opsional)</label>
-                        <input type="url" name="sampul_url" value="<?= htmlspecialchars($item_sunting['sampul_gambar'] ?? '') ?>" class="form-control form-control-sm rounded-1" placeholder="https://...">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Tautan Demo Aplikasi / Jurnal Online (Opsional)</label>
-                        <input type="url" name="tautan_demo" value="<?= htmlspecialchars($item_sunting['tautan_demo'] ?? '') ?>" class="form-control form-control-sm rounded-1" placeholder="https://...">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold">Tautan Repositori GitHub (Opsional)</label>
-                        <input type="url" name="tautan_github" value="<?= htmlspecialchars($item_sunting['tautan_github'] ?? '') ?>" class="form-control form-control-sm rounded-1" placeholder="https://github.com/adipranatasetiawan9/...">
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100 rounded-1">
-                        <?= $item_sunting ? 'Simpan Perubahan' : 'Unggah & Simpan ke Server' ?>
-                    </button>
-                </form>
+    <main class="container py-4">
+        <?php if ($pesan_status): ?>
+            <div class="alert alert-<?= $tipe_alert ?>"><?= htmlspecialchars($pesan_status) ?></div>
+        <?php endif; ?>
 
-                <form method="POST" enctype="multipart/form-data" class="card p-4 border rounded-1 shadow-sm bg-white">
-                    <h2 class="h5 fw-bold mb-3"><i class="bi bi-person-badge text-dark"></i> Kelola Profil &amp; Riwayat Pendidikan</h2>
-                    <input type="hidden" name="simpan_profil" value="1">
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Nama Lengkap &amp; Gelar</label>
-                        <input type="text" name="nama_lengkap" value="<?= htmlspecialchars($profil_aktif['nama_lengkap']) ?>" class="form-control form-control-sm rounded-1" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Status Akademik / Afiliasi</label>
-                        <input type="text" name="subjudul_akademik" value="<?= htmlspecialchars($profil_aktif['subjudul_akademik']) ?>" class="form-control form-control-sm rounded-1" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Unggah Foto Profil Terbaru</label>
-                        <input type="file" name="foto_profil_baru" accept="image/*" class="form-control form-control-sm rounded-1">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Kutipan Banner Utama</label>
-                        <textarea name="kutipan_gerbang" rows="2" class="form-control form-control-sm rounded-1" required><?= htmlspecialchars($profil_aktif['kutipan_gerbang']) ?></textarea>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">Daftar Riwayat Pendidikan &amp; Kompetensi (Satu per baris)</label>
-                        <textarea name="riwayat_pendidikan" rows="4" class="form-control form-control-sm rounded-1" required><?= htmlspecialchars($profil_aktif['riwayat_pendidikan']) ?></textarea>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold">Narasi Biografi Singkat</label>
-                        <textarea name="narasi_profil" rows="3" class="form-control form-control-sm rounded-1" required><?= htmlspecialchars($profil_aktif['narasi_profil']) ?></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-dark w-100 rounded-1">Perbarui Profil Akademik</button>
-                </form>
+        <!-- Ringkasan Data Nyata -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="card-clean p-3">
+                    <div class="small text-body-secondary">Total Karya</div>
+                    <div class="fs-3 fw-bold"><?= count($semua_karya) ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card-clean p-3">
+                    <div class="small text-body-secondary">Jurnal Ilmiah</div>
+                    <div class="fs-3 fw-bold text-warning-emphasis"><?= $total_riset ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card-clean p-3">
+                    <div class="small text-body-secondary">Total Unduhan</div>
+                    <div class="fs-3 fw-bold text-primary"><?= $total_unduh ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card-clean p-3">
+                    <div class="small text-body-secondary">Apresiasi Publik</div>
+                    <div class="fs-3 fw-bold text-danger"><?= $total_apr ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab Menu Pengelola -->
+        <ul class="nav nav-tabs mb-4" role="tablist">
+            <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tabUnggah" type="button">Unggah Karya</button></li>
+            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabKelola" type="button">Kelola Arsip (<?= count($semua_karya) ?>)</button></li>
+            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabBanner" type="button">Banner Menu</button></li>
+            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabProfil" type="button">Profil</button></li>
+            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabLog" type="button">Log Aktivitas</button></li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- TAB 1: UNGGAH -->
+            <div class="tab-pane fade show active" id="tabUnggah">
+                <div class="card-clean p-4">
+                    <h5 class="fw-bold mb-3">Unggah Tugas, Proyek Aplikasi, atau Jurnal</h5>
+                    <form method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Menu Tujuan</label>
+                                <select name="pilar_babad" class="form-select">
+                                    <option value="perkuliahan">Perkuliahan (Proyek &amp; Tugas)</option>
+                                    <option value="penelitian">Penelitian (Artikel Jurnal)</option>
+                                    <option value="pendidikan">Pendidikan (Kurikulum UIM)</option>
+                                    <option value="pengabdian">Pengabdian Masyarakat</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Kategori Luaran</label>
+                                <select name="kategori_karya" class="form-select">
+                                    <option value="Proyek Aplikasi">Proyek Aplikasi</option>
+                                    <option value="Artikel Jurnal">Artikel Jurnal</option>
+                                    <option value="Tugas Harian">Tugas Harian</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Tahun Akademik</label>
+                                <input type="text" name="tahun_akademik" class="form-control" value="<?= date('Y') ?>" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Judul Karya</label>
+                                <input type="text" name="judul_karya" class="form-control" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Ringkasan / Abstrak</label>
+                                <textarea name="ringkasan_karya" rows="3" class="form-control" required></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Teknologi / Metode</label>
+                                <input type="text" name="teknologi_stack" class="form-control" value="PHP 8, PDO, MariaDB, Bootstrap 5.3.3">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Unggah Berkas (PDF, DOCX, ZIP, PPTX)</label>
+                                <input type="file" name="file_dokumen" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Unggah Foto Sampul (Dari Galeri HP)</label>
+                                <input type="file" name="file_sampul" accept="image/*" class="form-control" onchange="pratinjauGambar(this, 'prevSampul')">
+                                <img id="prevSampul" class="img-fluid rounded-2 mt-2 d-none border" style="max-height:130px;">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Atau Tautan Gambar URL (Opsional)</label>
+                                <input type="url" name="url_sampul" class="form-control" placeholder="https://...">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Tautan Demo Aplikasi / Jurnal Online</label>
+                                <input type="url" name="tautan_demo" class="form-control" placeholder="https://...">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Tautan Repositori GitHub</label>
+                                <input type="url" name="tautan_github" class="form-control" placeholder="https://github.com/adipranatasetiawan9/...">
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" name="unggah_karya" class="btn btn-warning fw-semibold w-100">Simpan &amp; Publikasikan</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
             </div>
 
-            <div class="col-lg-7">
-                <div class="card p-3 border rounded-1 shadow-sm bg-white">
-                    <h2 class="h5 fw-bold mb-3">Arsip Tersimpan di Server (<?= count($semua_data) ?>)</h2>
+            <!-- TAB 2: KELOLA -->
+            <div class="tab-pane fade" id="tabKelola">
+                <div class="card-clean p-4">
+                    <h5 class="fw-bold mb-3">Daftar Arsip Tersimpan</h5>
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle small mb-0">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th>Kategori</th>
-                                    <th>Judul Karya / Tugas</th>
-                                    <th>Berkas</th>
-                                    <th>Aksi</th>
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="small">
+                                    <th>ID</th>
+                                    <th>Menu &amp; Kategori</th>
+                                    <th>Judul</th>
+                                    <th class="text-end">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($semua_data as $baris): ?>
-                                    <tr>
-                                        <td>
-                                            <span class="badge bg-primary text-uppercase"><?= htmlspecialchars($baris['pilar_babad']) ?></span><br>
-                                            <span class="text-muted"><?= htmlspecialchars($baris['kategori_karya']) ?></span>
-                                        </td>
-                                        <td class="fw-semibold"><?= htmlspecialchars($baris['judul_karya']) ?></td>
-                                        <td>
-                                            <?php if (!empty($baris['berkas_dokumen'])): ?>
-                                                <a href="../<?= htmlspecialchars($baris['berkas_dokumen']) ?>" target="_blank" class="badge bg-success text-decoration-none">Ada File</a>
-                                            <?php else: ?>
-                                                <span class="text-muted">-</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="text-nowrap">
-                                            <a href="?sunting=<?= (int) $baris['id_pusaka'] ?>" class="btn btn-sm btn-outline-primary rounded-1">Sunting</a>
-                                            <a href="?hapus=<?= (int) $baris['id_pusaka'] ?>" onclick="return confirm('Hapus catatan ini dari server?')" class="btn btn-sm btn-outline-danger rounded-1">Hapus</a>
-                                        </td>
-                                    </tr>
+                                <?php foreach ($semua_karya as $item): ?>
+                                <tr>
+                                    <td class="small">#<?= (int)$item['id_pusaka'] ?></td>
+                                    <td>
+                                        <span class="badge text-bg-warning"><?= htmlspecialchars(strtoupper($item['pilar_babad'])) ?></span>
+                                        <div class="small text-body-secondary"><?= htmlspecialchars($item['kategori_karya'] ?? '') ?></div>
+                                    </td>
+                                    <td class="fw-semibold small"><?= htmlspecialchars($item['judul_karya']) ?></td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                            data-bs-toggle="modal" data-bs-target="#modalEditArsip"
+                                            data-id="<?= (int)$item['id_pusaka'] ?>"
+                                            data-pilar="<?= htmlspecialchars($item['pilar_babad']) ?>"
+                                            data-kat="<?= htmlspecialchars($item['kategori_karya'] ?? '') ?>"
+                                            data-tahun="<?= htmlspecialchars($item['tahun_akademik']) ?>"
+                                            data-judul="<?= htmlspecialchars($item['judul_karya']) ?>"
+                                            data-ringkasan="<?= htmlspecialchars($item['ringkasan_karya']) ?>"
+                                            data-stack="<?= htmlspecialchars($item['teknologi_stack'] ?? '') ?>"
+                                            data-demo="<?= htmlspecialchars($item['tautan_demo'] ?? '') ?>"
+                                            data-github="<?= htmlspecialchars($item['tautan_github'] ?? '') ?>">
+                                            Edit
+                                        </button>
+                                        <form method="POST" class="d-inline" onsubmit="return confirm('Hapus arsip ini?');">
+                                            <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
+                                            <input type="hidden" name="id_pusaka" value="<?= (int)$item['id_pusaka'] ?>">
+                                            <button type="submit" name="hapus_karya" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: BANNER MENU -->
+            <div class="tab-pane fade" id="tabBanner">
+                <div class="card-clean p-4">
+                    <h5 class="fw-bold mb-3">Ubah Gambar &amp; Judul Header per Menu</h5>
+                    <form method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Pilih Menu</label>
+                                <select name="kode_menu" class="form-select">
+                                    <option value="pendidikan">Pendidikan</option>
+                                    <option value="perkuliahan">Perkuliahan</option>
+                                    <option value="penelitian">Penelitian</option>
+                                    <option value="pengabdian">Pengabdian</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">Judul Header</label>
+                                <input type="text" name="judul_banner" class="form-control" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Deskripsi Header</label>
+                                <textarea name="subjudul_banner" rows="2" class="form-control" required></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Unggah Gambar Baru (JPG/PNG/WEBP)</label>
+                                <input type="file" name="file_banner_menu" accept="image/*" class="form-control">
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" name="simpan_banner_menu" class="btn btn-warning fw-semibold px-4">Simpan Visual Menu</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- TAB 4: PROFIL -->
+            <div class="tab-pane fade" id="tabProfil">
+                <div class="card-clean p-4">
+                    <h5 class="fw-bold mb-3">Perbarui Profil &amp; Riwayat Pendidikan</h5>
+                    <form method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Nama Lengkap</label>
+                                <input type="text" name="nama_lengkap" class="form-control" value="R. ADI PRANATA SETIAWAN">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Unggah Foto Profil Terbaru</label>
+                                <input type="file" name="foto_profil_baru" accept="image/*" class="form-control">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Status Akademik &amp; Trah</label>
+                                <input type="text" name="afiliasi" class="form-control" value="Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Kutipan Utama</label>
+                                <textarea name="kutipan_utama" rows="2" class="form-control"><?= htmlspecialchars($profil_raw['kutipan_utama'] ?? $profil_raw['kutipan_banner'] ?? '') ?></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Daftar Riwayat Pendidikan &amp; Kompetensi</label>
+                                <textarea name="riwayat_kompetensi" rows="4" class="form-control"><?= htmlspecialchars($profil_raw['riwayat_kompetensi'] ?? $profil_raw['daftar_riwayat'] ?? '') ?></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Narasi Biografi</label>
+                                <textarea name="biografi_singkat" rows="3" class="form-control"><?= htmlspecialchars($profil_raw['biografi_singkat'] ?? $profil_raw['narasi_biografi'] ?? '') ?></textarea>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" name="simpan_profil" class="btn btn-warning fw-semibold px-4">Simpan Profil</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- TAB 5: LOG -->
+            <div class="tab-pane fade" id="tabLog">
+                <div class="card-clean p-4">
+                    <h5 class="fw-bold mb-3">Catatan Aktivitas Pengelola</h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Waktu</th>
+                                    <th>Aktivitas</th>
+                                    <th>IP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($log_terbaru as $lg): ?>
+                                <tr>
+                                    <td class="text-body-secondary text-nowrap"><?= htmlspecialchars($lg['waktu_catat']) ?></td>
+                                    <td><?= htmlspecialchars($lg['aksi_judul']) ?></td>
+                                    <td><?= htmlspecialchars($lg['alamat_ip']) ?></td>
+                                </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
@@ -365,7 +554,93 @@ $semua_data   = $brankas->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pu
                 </div>
             </div>
         </div>
-    <?php endif; ?>
-</div>
+    </main>
+
+    <!-- Modal Edit -->
+    <div class="modal fade" id="modalEditArsip" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form method="POST" enctype="multipart/form-data" class="modal-content">
+                <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
+                <input type="hidden" name="id_pusaka" id="eId">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Edit Arsip Karya</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small">Menu</label>
+                            <select name="pilar_babad" id="ePilar" class="form-select">
+                                <option value="pendidikan">Pendidikan</option>
+                                <option value="perkuliahan">Perkuliahan</option>
+                                <option value="penelitian">Penelitian</option>
+                                <option value="pengabdian">Pengabdian</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Kategori</label>
+                            <input type="text" name="kategori_karya" id="eKat" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Tahun</label>
+                            <input type="text" name="tahun_akademik" id="eTahun" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Judul Karya</label>
+                            <input type="text" name="judul_karya" id="eJudul" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Ringkasan</label>
+                            <textarea name="ringkasan_karya" id="eRingkasan" rows="3" class="form-control" required></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Teknologi</label>
+                            <input type="text" name="teknologi_stack" id="eStack" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Ganti Gambar Sampul (Opsional)</label>
+                            <input type="file" name="edit_sampul" accept="image/*" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Tautan Demo</label>
+                            <input type="url" name="tautan_demo" id="eDemo" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Tautan GitHub</label>
+                            <input type="url" name="tautan_github" id="eGithub" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" name="simpan_edit_karya" class="btn btn-warning fw-semibold px-4">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    function pratinjauGambar(input, targetId) {
+        const img = document.getElementById(targetId);
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => { img.src = e.target.result; img.classList.remove('d-none'); };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+    document.getElementById('modalEditArsip').addEventListener('show.bs.modal', e => {
+        const b = e.relatedTarget;
+        document.getElementById('eId').value = b.getAttribute('data-id');
+        document.getElementById('ePilar').value = b.getAttribute('data-pilar');
+        document.getElementById('eKat').value = b.getAttribute('data-kat');
+        document.getElementById('eTahun').value = b.getAttribute('data-tahun');
+        document.getElementById('eJudul').value = b.getAttribute('data-judul');
+        document.getElementById('eRingkasan').value = b.getAttribute('data-ringkasan');
+        document.getElementById('eStack').value = b.getAttribute('data-stack');
+        document.getElementById('eDemo').value = b.getAttribute('data-demo');
+        document.getElementById('eGithub').value = b.getAttribute('data-github');
+    });
+    </script>
+<?php endif; ?>
 </body>
 </html>

@@ -1,312 +1,483 @@
 <?php
+declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
+$pdo = buka_brankas_data();
 
-$brankas = buka_brankas_data();
-$profil  = $brankas->query("SELECT * FROM profil_akademik WHERE id_profil = 1")->fetch();
-$karya_pilihan = $brankas->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka ASC LIMIT 6")->fetchAll();
-$baris_riwayat = array_filter(array_map('trim', explode("\n", $profil['riwayat_pendidikan'] ?? '')));
+// Endpoint AJAX Real-Time untuk Apresiasi & Penghitung Dilihat
+if (isset($_GET['api']) && $_GET['api'] === 'interaksi' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    $id_karya = (int)($_POST['id'] ?? 0);
+    $jenis = $_POST['jenis'] ?? '';
+    if ($id_karya > 0 && in_array($jenis, ['apresiasi', 'lihat'], true)) {
+        $kolom = $jenis === 'apresiasi' ? 'jumlah_apresiasi' : 'jumlah_dilihat';
+        $pdo->prepare("UPDATE arsip_pusaka_karya SET {$kolom} = {$kolom} + 1 WHERE id_pusaka = ?")->execute([$id_karya]);
+        $stmt = $pdo->prepare("SELECT {$kolom} FROM arsip_pusaka_karya WHERE id_pusaka = ?");
+        $stmt->execute([$id_karya]);
+        echo json_encode(['status' => 'ok', 'total' => (int)$stmt->fetchColumn()]);
+        exit;
+    }
+    echo json_encode(['status' => 'error']);
+    exit;
+}
+
+$profil_raw = $pdo->query("SELECT * FROM profil_akademik LIMIT 1")->fetch() ?: [];
+$nama_lengkap = 'R. ADI PRANATA SETIAWAN';
+$afiliasi = $profil_raw['afiliasi'] ?? $profil_raw['status_akademik'] ?? 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
+if (!str_contains(strtolower($afiliasi), 'kerajaan')) {
+    $afiliasi = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
+}
+$kutipan = $profil_raw['kutipan_utama'] ?? $profil_raw['kutipan_banner'] ?? 'Keterbatasan perangkat keras bukan penghalang bagi nalar rekayasa; ketekunan merancang arsitektur kode dari perangkat lunak mobile adalah bukti bahwa ilmu pengetahuan harus diwujudkan dalam karya nyata.';
+$riwayat_teks = $profil_raw['riwayat_kompetensi'] ?? $profil_raw['daftar_riwayat'] ?? "1. S1 Teknik Informatika (Angkatan 2023) — Universitas Islam Madura, Pamekasan\n2. Rekayasa Sistem Informasi & Aplikasi Web — PHP (PDO), MariaDB/MySQL, JavaScript, Bootstrap 5.3.3\n3. Sistem Informasi Geografis (SIG) & Rantai Pasok Digital — Pemetaan Spasial & Blockchain\n4. Sistem Pendukung Keputusan (SPK) & Evaluasi OBE — Pemodelan Metode Simple Additive Weighting (SAW)";
+$biografi = $profil_raw['biografi_singkat'] ?? $profil_raw['narasi_biografi'] ?? 'Berangkat dari Pamekasan, Madura dengan menjunjung marwah leluhur Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah dari Keraton Kerajaan Tulungagung, seluruh proyek perangkat lunak, tugas perkuliahan, dan publikasi ilmiah yang dikerjakan selama menempuh pendidikan di Universitas Islam Madura didokumentasikan secara terstruktur dalam basis data aktif sebagai rekam jejak profesional pasca-kelulusan.';
+$foto_profil = !empty($profil_raw['foto_profil']) ? $profil_raw['foto_profil'] : 'pusaka-media/profil_raden_1796082347.png';
+
+$karya_pilihan = $pdo->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka ASC")->fetchAll();
+$hitung_pilar = ['pendidikan' => 0, 'perkuliahan' => 0, 'penelitian' => 0, 'pengabdian' => 0];
+$total_unduhan = 0;
+$total_apresiasi = 0;
+foreach ($pdo->query("SELECT pilar_babad, COUNT(*) AS jml, COALESCE(SUM(jumlah_unduh),0) AS unduh, COALESCE(SUM(jumlah_apresiasi),0) AS apr FROM arsip_pusaka_karya GROUP BY pilar_babad") as $row) {
+    $hitung_pilar[$row['pilar_babad']] = (int)$row['jml'];
+    $total_unduhan += (int)$row['unduh'];
+    $total_apresiasi += (int)$row['apr'];
+}
+$total_karya = array_sum($hitung_pilar);
+$riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($profil['nama_lengkap']) ?> | Portal Akademik &amp; Rekayasa Sistem</title>
+    <title>R. ADI PRANATA SETIAWAN — Portal Akademik & Rekayasa Perangkat Lunak</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
-        .gerbang-utama {
-            position: relative;
-            background: linear-gradient(rgba(15, 20, 28, 0.82), rgba(15, 20, 28, 0.90)),
-                        url('https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1400&q=80') center/cover no-repeat;
-            padding: 6rem 0 5rem;
-            border-bottom: 3px solid #c59b27;
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bs-tertiary-bg);
+            line-height: 1.65;
         }
-        .bingkai-profil {
-            border: 2px solid #1e293b;
-            border-radius: 4px;
-            background-color: #ffffff;
-            padding: 6px;
-            cursor: zoom-in;
-            transition: border-color 0.2s ease;
+        h1, h2, h3, h4, .font-heading {
+            font-family: 'Lora', serif;
         }
-        .bingkai-profil:hover {
-            border-color: #c59b27;
+        .navbar-custom {
+            background-color: #0f172a;
+            border-bottom: 3px solid #d97706;
         }
-        .foto-profil-hd {
-            width: 100%;
-            max-width: 300px;
-            aspect-ratio: 2 / 3;
-            object-fit: cover;
-            object-position: top center;
-            image-rendering: high-quality;
+        .brand-full {
+            font-family: 'Lora', serif;
+            font-size: 0.92rem;
+            letter-spacing: 0.02em;
+            line-height: 1.25;
         }
-        .kartu-pilar {
-            border: 1px solid #cbd5e1;
-            border-top: 3px solid #0f172a;
-            border-radius: 4px;
-            background: #ffffff;
-            transition: transform 0.2s ease, border-color 0.2s ease;
+        @media (min-width: 768px) {
+            .brand-full { font-size: 1.08rem; }
         }
-        .kartu-pilar:hover {
-            transform: translateY(-4px);
-            border-top-color: #c59b27;
+        .hero-section {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            border-bottom: 1px solid rgba(217, 119, 6, 0.35);
         }
-        .kartu-karya {
-            border: 1px solid #d0d5dd;
-            border-radius: 4px;
+        .card-clean {
+            background-color: var(--bs-body-bg);
+            border: 1px solid var(--bs-border-color);
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
         }
-        .sampul-karya {
+        .card-clean:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.11);
+            border-color: #d97706;
+        }
+        .cover-box {
             height: 185px;
+            overflow: hidden;
+            border-bottom: 1px solid var(--bs-border-color);
+            border-top-left-radius: 13px;
+            border-top-right-radius: 13px;
+        }
+        .cover-box img {
+            width: 100%;
+            height: 100%;
             object-fit: cover;
-            border-bottom: 1px solid #e2e8f0;
         }
     </style>
 </head>
-<body class="bg-light text-dark">
+<body>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top border-bottom border-secondary">
+<nav class="navbar navbar-expand-lg navbar-dark navbar-custom sticky-top py-2">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="index.php">
-            <?= htmlspecialchars($profil['nama_lengkap']) ?>
+        <a class="navbar-brand fw-bold text-white text-wrap brand-full me-2" href="index.php">
+            R. ADI PRANATA SETIAWAN
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navigasiKeraton">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navigasiKeraton">
-            <ul class="navbar-nav ms-auto mb-2 mb-lg-0 small text-uppercase fw-semibold">
-                <li class="nav-item"><a class="nav-link active text-warning" href="index.php">Beranda</a></li>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Pendidikan</a>
-                    <ul class="dropdown-menu dropdown-menu-dark rounded-1">
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=pendidikan">Semua Arsip Pendidikan</a></li>
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=pendidikan&kategori=Modul+%26+Bahan+Ajar">Modul &amp; Bahan Ajar</a></li>
-                    </ul>
-                </li>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Perkuliahan</a>
-                    <ul class="dropdown-menu dropdown-menu-dark rounded-1">
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=perkuliahan">Semua Luaran Perkuliahan</a></li>
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=perkuliahan&kategori=Tugas+Harian">Tugas Harian Mata Kuliah</a></li>
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=perkuliahan&kategori=Proyek+Aplikasi">Proyek Aplikasi Sistem</a></li>
-                    </ul>
-                </li>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Penelitian</a>
-                    <ul class="dropdown-menu dropdown-menu-dark rounded-1">
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=penelitian">Semua Hasil Penelitian</a></li>
-                        <li><a class="dropdown-item" href="babad-karya.php?pilar=penelitian&kategori=Jurnal+Ilmiah+Scopus+%2F+SINTA+1">Jurnal Ilmiah Scopus / SINTA 1</a></li>
-                    </ul>
-                </li>
-                <li class="nav-item"><a class="nav-link" href="babad-karya.php?pilar=pengabdian">Pengabdian</a></li>
-                <li class="nav-item"><a class="nav-link text-info" href="kendali-raden/index.php"><i class="bi bi-cloud-upload"></i> Unggah &amp; Kendali</a></li>
+        <div class="d-flex align-items-center gap-2 order-lg-3">
+            <button class="btn btn-sm btn-outline-light" id="btnThemeToggle" type="button" title="Mode Gelap / Terang">
+                <i class="bi bi-moon-stars" id="iconTheme"></i>
+            </button>
+            <a href="kendali-raden/" class="btn btn-sm btn-warning fw-semibold px-3">
+                <i class="bi bi-sliders me-1"></i>Kendali
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenuUtama">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+        </div>
+        <div class="collapse navbar-collapse order-lg-2" id="navMenuUtama">
+            <ul class="navbar-nav mx-auto gap-lg-2 py-2 py-lg-0 small fw-semibold">
+                <li class="nav-item"><a class="nav-link active text-warning" href="index.php">BERANDA</a></li>
+                <li class="nav-item"><a class="nav-link" href="babad-karya.php?pilar=pendidikan">PENDIDIKAN</a></li>
+                <li class="nav-item"><a class="nav-link" href="babad-karya.php?pilar=perkuliahan">PERKULIAHAN</a></li>
+                <li class="nav-item"><a class="nav-link" href="babad-karya.php?pilar=penelitian">PENELITIAN</a></li>
+                <li class="nav-item"><a class="nav-link" href="babad-karya.php?pilar=pengabdian">PENGABDIAN</a></li>
             </ul>
         </div>
     </div>
 </nav>
 
-<header class="gerbang-utama text-center text-white">
-    <div class="container">
-        <span class="badge bg-warning text-dark text-uppercase px-3 py-2 mb-3 rounded-1 fw-bold">
-            Portal Akademik, Riset Ilmiah &amp; Rekayasa Perangkat Lunak
-        </span>
-        <h1 class="display-5 fw-bold text-uppercase mb-3">REKAM JEJAK REKAYASA SISTEM</h1>
-        <p class="lead fst-italic mx-auto text-light opacity-75" style="max-width: 780px;">
-            &ldquo;<?= htmlspecialchars($profil['kutipan_gerbang']) ?>&rdquo;
-        </p>
-    </div>
-</header>
-
-<section class="py-5 bg-white border-bottom">
+<header class="hero-section text-white py-5">
     <div class="container">
         <div class="row align-items-center g-4">
-            <div class="col-md-4 text-center">
-                <div class="bingkai-profil shadow-sm d-inline-block" data-bs-toggle="modal" data-bs-target="#modalFotoProfil" title="Klik untuk melihat resolusi asli Ultra HD">
-                    <img src="<?= htmlspecialchars($profil['foto_profil']) ?>"
-                         onerror="this.src='https://ui-avatars.com/api/?name=R+Adi+Pranata+Setiawan&size=600&background=0f172a&color=facc15&bold=true'"
-                         alt="<?= htmlspecialchars($profil['nama_lengkap']) ?>"
-                         class="img-fluid rounded-1 foto-profil-hd">
-                </div>
-                <div class="mt-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-1" data-bs-toggle="modal" data-bs-target="#modalFotoProfil">
-                        <i class="bi bi-arrows-fullscreen"></i> Lihat Resolusi Penuh
-                    </button>
+            <div class="col-lg-8">
+                <span class="badge bg-warning text-dark fw-semibold mb-3 px-3 py-2">
+                    PORTAL AKADEMIK, RISET ILMIAH &amp; REKAYASA PERANGKAT LUNAK
+                </span>
+                <h1 class="display-6 fw-bold mb-3">Rekam Jejak Rekayasa Perangkat Lunak &amp; Publikasi Ilmiah</h1>
+                <p class="text-light opacity-75 fst-italic border-start border-warning border-3 ps-3 mb-4">
+                    “<?= htmlspecialchars($kutipan) ?>”
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="babad-karya.php?pilar=perkuliahan" class="btn btn-warning fw-semibold px-4">
+                        <i class="bi bi-folder2-open me-2"></i>Lihat Semua Proyek (<?= $total_karya ?>)
+                    </a>
+                    <a href="https://github.com/adipranatasetiawan9" target="_blank" rel="noopener" class="btn btn-outline-light px-4">
+                        <i class="bi bi-github me-2"></i>GitHub @adipranatasetiawan9
+                    </a>
                 </div>
             </div>
-            <div class="col-md-8">
-                <h2 class="h3 fw-bold text-primary mb-1"><?= htmlspecialchars($profil['nama_lengkap']) ?></h2>
-                <p class="text-uppercase small fw-bold text-secondary mb-3">
-                    <?= htmlspecialchars($profil['subjudul_akademik']) ?>
-                </p>
-                <div class="p-3 bg-light border rounded-1 mb-3">
-                    <h3 class="h6 fw-bold text-dark text-uppercase mb-2">Profil Pendidikan &amp; Kompetensi Rekayasa:</h3>
-                    <ul class="list-unstyled mb-0 small text-dark lh-lg">
-                        <?php foreach ($baris_riwayat as $baris): ?>
-                            <li><?= htmlspecialchars($baris) ?></li>
-                        <?php endforeach; ?>
-                    </ul>
+            <div class="col-lg-4">
+                <div class="p-4 rounded-3 bg-dark bg-opacity-50 border border-secondary">
+                    <div class="small text-warning fw-semibold text-uppercase mb-3">Ringkasan Data Tersimpan</div>
+                    <div class="row g-3 text-center">
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
+                                <div class="fs-3 fw-bold text-white"><?= $total_karya ?></div>
+                                <div class="small text-light opacity-75">Total Karya</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
+                                <div class="fs-3 fw-bold text-warning"><?= $hitung_pilar['penelitian'] ?></div>
+                                <div class="small text-light opacity-75">Jurnal Ilmiah</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
+                                <div class="fs-3 fw-bold text-info"><?= $hitung_pilar['perkuliahan'] ?></div>
+                                <div class="small text-light opacity-75">Proyek Sistem</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
+                                <div class="fs-3 fw-bold text-success"><?= $total_unduhan ?></div>
+                                <div class="small text-light opacity-75">Unduhan Berkas</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <p class="small text-muted fst-italic mb-0">
-                    &ldquo;<?= htmlspecialchars($profil['narasi_profil']) ?>&rdquo;
-                </p>
             </div>
         </div>
     </div>
-</section>
+</header>
 
-<!-- Modal Lightbox Foto Profil Resolusi Asli -->
-<div class="modal fade" id="modalFotoProfil" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content rounded-1 border-0">
-            <div class="modal-header bg-dark text-white py-2">
-                <h3 class="h6 modal-title mb-0"><?= htmlspecialchars($profil['nama_lengkap']) ?> &mdash; Resolusi Asli</h3>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body text-center bg-black p-2">
-                <img src="<?= htmlspecialchars($profil['foto_profil']) ?>"
-                     onerror="this.src='https://ui-avatars.com/api/?name=R+Adi+Pranata+Setiawan&size=600&background=0f172a&color=facc15&bold=true'"
-                     alt="<?= htmlspecialchars($profil['nama_lengkap']) ?>"
-                     class="img-fluid">
-            </div>
-            <div class="modal-footer py-2 justify-content-between">
-                <span class="small text-muted">Berkas asli tanpa kompresi server</span>
-                <a href="<?= htmlspecialchars($profil['foto_profil']) ?>" target="_blank" class="btn btn-sm btn-primary rounded-1">
-                    <i class="bi bi-box-arrow-up-right"></i> Buka Tab Baru (100% Zoom)
+<main class="container py-5">
+    <!-- Profil & Grafik Distribusi -->
+    <section class="card-clean p-4 p-lg-5 mb-5">
+        <div class="row g-4 align-items-center">
+            <div class="col-md-4 col-lg-3 text-center">
+                <div class="p-2 border rounded-3 bg-body-tertiary mx-auto" style="max-width: 230px;">
+                    <img src="<?= htmlspecialchars($foto_profil) ?>" alt="<?= htmlspecialchars($nama_lengkap) ?>" class="img-fluid rounded-2 w-100" style="aspect-ratio:3/4;object-fit:cover;">
+                </div>
+                <a href="<?= htmlspecialchars($foto_profil) ?>" target="_blank" class="btn btn-sm btn-outline-secondary mt-3">
+                    <i class="bi bi-arrows-fullscreen me-1"></i>Lihat Resolusi Penuh
                 </a>
+            </div>
+            <div class="col-md-8 col-lg-5">
+                <span class="badge text-bg-warning mb-2">IDENTITAS AKADEMIK</span>
+                <h2 class="h3 fw-bold mb-2"><?= htmlspecialchars($nama_lengkap) ?></h2>
+                <p class="text-warning-emphasis fw-semibold small mb-3 text-wrap">
+                    <?= htmlspecialchars($afiliasi) ?>
+                </p>
+                <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
+                    <div class="fw-bold small text-uppercase mb-2">Profil Pendidikan &amp; Kompetensi Rekayasa:</div>
+                    <ul class="list-unstyled small mb-0 d-grid gap-2">
+                        <?php foreach ($riwayat_baris as $baris): ?>
+                            <li class="d-flex gap-2">
+                                <i class="bi bi-check-circle-fill text-warning flex-shrink-0 mt-1"></i>
+                                <span><?= htmlspecialchars($baris) ?></span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+                <p class="small text-body-secondary fst-italic mb-0">“<?= htmlspecialchars($biografi) ?>”</p>
+            </div>
+            <div class="col-lg-4">
+                <div class="p-4 rounded-3 bg-body-tertiary border h-100">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart me-2 text-warning"></i>Proporsi Arsip Karya</h6>
+                    <div style="height: 220px;">
+                        <canvas id="chartKompetensi"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4 Menu Pilar Akademik -->
+    <section class="mb-5">
+        <div class="mb-4">
+            <h3 class="h4 fw-bold mb-1">Ruang Menu Akademik &amp; Rekayasa</h3>
+            <p class="small text-body-secondary mb-0">Pilih kategori menu untuk membuka halaman khusus beserta dokumen terkait.</p>
+        </div>
+        <div class="row g-3">
+            <?php
+            $daftar_pilar = [
+                ['kode' => 'pendidikan',  'nama' => 'Pendidikan',  'ikon' => 'bi-mortarboard', 'desk' => 'Kurikulum Teknik Informatika UIM, capaian pembelajaran, & kompetensi inti.'],
+                ['kode' => 'perkuliahan', 'nama' => 'Perkuliahan', 'ikon' => 'bi-code-square',  'desk' => 'Proyek aplikasi web PHP PDO & MariaDB, SIG spasial, Blockchain, & SPK SAW.'],
+                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Artikel jurnal ilmiah Proposal Tugas Akhir (bimbingan Dr. Hozairi) & riset OBE.'],
+                ['kode' => 'pengabdian',  'nama' => 'Pengabdian',  'ikon' => 'bi-people',       'desk' => 'Implementasi sistem informasi tepat guna dan digitalisasi layanan masyarakat.'],
+            ];
+            foreach ($daftar_pilar as $p):
+            ?>
+            <div class="col-sm-6 col-lg-3">
+                <a href="babad-karya.php?pilar=<?= $p['kode'] ?>" class="card-clean p-4 text-decoration-none text-body d-flex flex-column h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-warning-subtle text-warning-emphasis" style="width:42px;height:42px;">
+                            <i class="bi <?= $p['ikon'] ?> fs-5"></i>
+                        </span>
+                        <span class="badge text-bg-secondary"><?= $hitung_pilar[$p['kode']] ?> Item</span>
+                    </div>
+                    <h5 class="fw-bold mb-2"><?= $p['nama'] ?></h5>
+                    <p class="small text-body-secondary flex-grow-1 mb-3"><?= $p['desk'] ?></p>
+                    <div class="small fw-semibold text-warning-emphasis pt-2 border-top">
+                        Buka Menu <i class="bi bi-arrow-right ms-1"></i>
+                    </div>
+                </a>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </section>
+
+    <!-- 6 Proyek & Jurnal -->
+    <section>
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak &amp; Jurnal</h3>
+                <p class="small text-body-secondary mb-0">Seluruh data ditarik langsung dari basis data MySQL aktif.</p>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" id="filterPilarBeranda">
+                <button type="button" class="btn btn-warning fw-semibold active" data-filter="all">Semua (<?= $total_karya ?>)</button>
+                <button type="button" class="btn btn-outline-secondary" data-filter="perkuliahan">Proyek (<?= $hitung_pilar['perkuliahan'] ?>)</button>
+                <button type="button" class="btn btn-outline-secondary" data-filter="penelitian">Jurnal (<?= $hitung_pilar['penelitian'] ?>)</button>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <?php foreach ($karya_pilihan as $item):
+                $id = (int)$item['id_pusaka'];
+                $pilar = $item['pilar_babad'] ?? 'perkuliahan';
+                $sampul = tentukan_gambar_karya($item, __DIR__);
+                $stack = $item['teknologi_stack'] ?? 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3';
+                $apresiasi = (int)($item['jumlah_apresiasi'] ?? 0);
+                $dilihat = (int)($item['jumlah_dilihat'] ?? 0);
+            ?>
+            <div class="col-md-6 col-lg-4 item-showcase" data-pilar="<?= htmlspecialchars($pilar) ?>">
+                <article class="card-clean h-100 d-flex flex-column">
+                    <div class="cover-box position-relative">
+                        <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($item['judul_karya']) ?>">
+                        <span class="position-absolute top-0 start-0 m-3 badge text-bg-dark">
+                            <?= htmlspecialchars(strtoupper($item['kategori_karya'] ?? $pilar)) ?>
+                        </span>
+                        <span class="position-absolute bottom-0 end-0 m-2 badge text-bg-warning">
+                            <?= htmlspecialchars($item['tahun_akademik']) ?>
+                        </span>
+                    </div>
+                    <div class="p-4 flex-grow-1 d-flex flex-column">
+                        <h5 class="fw-bold mb-2"><?= htmlspecialchars($item['judul_karya']) ?></h5>
+                        <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars(mb_strimwidth($item['ringkasan_karya'], 0, 145, '...')) ?></p>
+                        <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+                            <span class="badge bg-body-tertiary text-body border small text-truncate">
+                                <?= htmlspecialchars($stack) ?>
+                            </span>
+                            <span class="small text-body-secondary text-nowrap">
+                                <i class="bi bi-eye me-1"></i><span id="view-<?= $id ?>"><?= $dilihat ?></span>
+                            </span>
+                        </div>
+                        <div class="d-flex gap-2 pt-3 border-top">
+                            <button type="button" class="btn btn-sm btn-warning fw-semibold flex-grow-1"
+                                data-bs-toggle="modal" data-bs-target="#modalDetailKarya"
+                                data-id="<?= $id ?>"
+                                data-judul="<?= htmlspecialchars($item['judul_karya']) ?>"
+                                data-kategori="<?= htmlspecialchars(($item['kategori_karya'] ?? $pilar) . ' • ' . $item['tahun_akademik']) ?>"
+                                data-ringkasan="<?= htmlspecialchars($item['ringkasan_karya']) ?>"
+                                data-stack="<?= htmlspecialchars($stack) ?>"
+                                data-demo="<?= htmlspecialchars($item['tautan_demo'] ?? '') ?>"
+                                data-github="<?= htmlspecialchars($item['tautan_github'] ?? '') ?>"
+                                data-dokumen="<?= !empty($item['berkas_dokumen']) ? 'babad-karya.php?unduh=' . $id : '' ?>">
+                                Detail &amp; Sitasi
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger px-2" onclick="kirimApresiasi(<?= $id ?>, this)" title="Apresiasi">
+                                <i class="bi bi-heart-fill me-1"></i><span id="apr-<?= $id ?>"><?= $apresiasi ?></span>
+                            </button>
+                            <?php if (!empty($item['tautan_github'])): ?>
+                                <a href="<?= htmlspecialchars($item['tautan_github']) ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Repositori GitHub">
+                                    <i class="bi bi-github"></i>
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </article>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </section>
+</main>
+
+<!-- Modal Detail & Sitasi -->
+<div class="modal fade" id="modalDetailKarya" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <span class="badge text-bg-warning mb-1" id="mKategori"></span>
+                    <h5 class="modal-title fw-bold" id="mJudul"></h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-body-secondary" id="mRingkasan"></p>
+                <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
+                    <div class="small fw-bold mb-1">Teknologi &amp; Metodologi:</div>
+                    <div class="small" id="mStack"></div>
+                </div>
+                <div class="p-3 rounded-3 bg-body-tertiary border">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small fw-bold">Format Sitasi Akademik (APA):</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="salinSitasi()">Salin</button>
+                    </div>
+                    <div class="small text-body-secondary" id="mSitasi"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-outline-primary d-none"><i class="bi bi-file-earmark-arrow-down me-1"></i>Unduh Berkas</a>
+                <a href="#" id="mBtnGithub" target="_blank" class="btn btn-outline-secondary d-none"><i class="bi bi-github me-1"></i>GitHub</a>
+                <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Tautan</a>
             </div>
         </div>
     </div>
 </div>
 
-<section class="py-5 bg-light border-bottom">
-    <div class="container">
-        <div class="row align-items-center g-4 mb-5">
-            <div class="col-md-5">
-                <img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80"
-                     alt="Arsitektur Kode dari Perangkat Lunak Mobile"
-                     class="img-fluid rounded-1 border shadow-sm">
-            </div>
-            <div class="col-md-7">
-                <h2 class="h3 fw-bold text-primary mb-3">Arsitektur Kode dari Perangkat Lunak Mobile</h2>
-                <p class="text-secondary">
-                    Seluruh sistem informasi pada portofolio ini dirancang, dikompilasi, dan diuji secara mandiri menggunakan lingkungan server Termux serta penyunting kode Acode pada perangkat mobile. Keterbatasan perangkat keras justru membentuk disiplin efisiensi kode, perancangan struktur basis data yang ringan, serta penguasaan menyeluruh pada lapisan backend maupun frontend.
-                </p>
-                <p class="text-secondary mb-0">
-                    Setiap perancangan perangkat lunak mengacu pada kajian literatur sistematis (Systematic Literature Review) sehingga pemilihan algoritma, struktur basis data, maupun tata letak antarmuka memiliki landasan akademik yang dapat dipertanggungjawabkan.
-                </p>
-            </div>
-        </div>
-
-        <div class="row align-items-center g-4">
-            <div class="col-md-7 order-2 order-md-1">
-                <h2 class="h3 fw-bold text-primary mb-3">Transparansi Repositori &amp; Publikasi Ilmiah</h2>
-                <p class="text-secondary">
-                    Kredibilitas seorang pengembang perangkat lunak dan peneliti di bidang informatika dibuktikan melalui kode sumber yang terbuka untuk diaudit, aplikasi yang beroperasi pada server produksi, serta naskah publikasi ilmiah yang terstruktur.
-                </p>
-                <p class="text-secondary mb-0">
-                    Seluruh arsip proyek tugas harian, sistem informasi, dan artikel jurnal pada portal ini terintegrasi langsung dengan repositori GitHub resmi serta berkas dokumen yang dapat diunduh untuk keperluan evaluasi akademik maupun kolaborasi profesional.
-                </p>
-            </div>
-            <div class="col-md-5 order-1 order-md-2">
-                <img src="https://images.unsplash.com/photo-1504639725590-34d0984388bd?auto=format&fit=crop&w=800&q=80"
-                     alt="Transparansi Repositori dan Publikasi Ilmiah"
-                     class="img-fluid rounded-1 border shadow-sm">
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="py-5 bg-white border-bottom">
-    <div class="container">
-        <div class="text-center mb-4">
-            <h2 class="h4 fw-bold text-uppercase">Empat Pilar Rekayasa &amp; Keilmuan</h2>
-        </div>
-        <div class="row g-3 text-center">
-            <div class="col-6 col-md-3">
-                <div class="p-4 h-100 kartu-pilar shadow-sm">
-                    <i class="bi bi-code-slash fs-1 text-primary mb-2 d-block"></i>
-                    <h3 class="h6 fw-bold mb-1">Presisi Arsitektur</h3>
-                    <p class="small text-muted mb-0">Struktur backend PHP (PDO) yang aman dengan tata letak Bootstrap 5 mandiri.</p>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="p-4 h-100 kartu-pilar shadow-sm">
-                    <i class="bi bi-phone fs-1 text-success mb-2 d-block"></i>
-                    <h3 class="h6 fw-bold mb-1">Kemandirian Mobile</h3>
-                    <p class="small text-muted mb-0">Membangun ekosistem server penuh langsung dari perangkat lunak mobile.</p>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="p-4 h-100 kartu-pilar shadow-sm">
-                    <i class="bi bi-journal-check fs-1 text-warning mb-2 d-block"></i>
-                    <h3 class="h6 fw-bold mb-1">Riset Bereputasi</h3>
-                    <p class="small text-muted mb-0">Penerapan metode SPK, SIG, dan Blockchain berstandar jurnal ilmiah.</p>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="p-4 h-100 kartu-pilar shadow-sm">
-                    <i class="bi bi-shield-check fs-1 text-danger mb-2 d-block"></i>
-                    <h3 class="h6 fw-bold mb-1">Integritas Akademik</h3>
-                    <p class="small text-muted mb-0">Menjaga orisinalitas karya dan marwah Universitas Islam Madura.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="py-5 bg-light">
-    <div class="container">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h2 class="h4 fw-bold mb-0">Repositori Proyek &amp; Publikasi Terdokumentasi</h2>
-                <p class="small text-muted mb-0">Terhubung langsung dengan github.com/adipranatasetiawan9</p>
-            </div>
-            <a href="babad-karya.php?pilar=semua" class="btn btn-sm btn-dark rounded-1">Semua Arsip</a>
-        </div>
-        <div class="row g-4">
-            <?php foreach ($karya_pilihan as $item): ?>
-                <div class="col-md-6 col-lg-4">
-                    <article class="card h-100 kartu-karya bg-white shadow-sm">
-                        <img src="<?= htmlspecialchars($item['sampul_gambar']) ?>" class="card-img-top sampul-karya" alt="<?= htmlspecialchars($item['judul_karya']) ?>">
-                        <div class="card-body d-flex flex-column">
-                            <div class="mb-2 d-flex flex-wrap gap-1">
-                                <span class="badge bg-primary text-uppercase rounded-1"><?= htmlspecialchars($item['pilar_babad']) ?></span>
-                                <span class="badge bg-dark rounded-1"><?= htmlspecialchars($item['kategori_karya']) ?></span>
-                                <span class="badge bg-secondary rounded-1"><?= htmlspecialchars($item['tahun_akademik']) ?></span>
-                            </div>
-                            <h3 class="h6 fw-bold text-dark"><?= htmlspecialchars($item['judul_karya']) ?></h3>
-                            <p class="small text-muted flex-grow-1"><?= htmlspecialchars($item['ringkasan_karya']) ?></p>
-                            <div class="pt-2 border-top d-flex flex-wrap gap-2">
-                                <?php if (!empty($item['berkas_dokumen'])): ?>
-                                    <a href="<?= htmlspecialchars($item['berkas_dokumen']) ?>" target="_blank" class="btn btn-sm btn-success rounded-1">
-                                        <i class="bi bi-file-earmark-arrow-down"></i> Unduh Berkas
-                                    </a>
-                                <?php endif; ?>
-                                <?php if (!empty($item['tautan_demo'])): ?>
-                                    <a href="<?= htmlspecialchars($item['tautan_demo']) ?>" target="_blank" class="btn btn-sm btn-outline-primary rounded-1">
-                                        <i class="bi bi-globe"></i> Buka Sistem
-                                    </a>
-                                <?php endif; ?>
-                                <?php if (!empty($item['tautan_github'])): ?>
-                                    <a href="<?= htmlspecialchars($item['tautan_github']) ?>" target="_blank" class="btn btn-sm btn-outline-dark rounded-1">
-                                        <i class="bi bi-github"></i> GitHub
-                                    </a>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </article>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-
-<footer class="bg-white border-top py-4 text-center small text-muted">
-    <div class="container">
-        &copy; <?= date('Y') ?> Portal Akademik &amp; Rekayasa Sistem &mdash; <?= htmlspecialchars($profil['nama_lengkap']) ?>
+<footer class="bg-dark text-light py-4 mt-5 border-top border-warning">
+    <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 small">
+        <div>&copy; <?= date('Y') ?> <strong>R. ADI PRANATA SETIAWAN</strong> — Teknik Informatika Universitas Islam Madura.</div>
+        <div class="text-warning">Bootstrap 5.3.3 • PHP 8 PDO • MySQL</div>
     </div>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const htmlEl = document.documentElement;
+const btnTheme = document.getElementById('btnThemeToggle');
+const iconTheme = document.getElementById('iconTheme');
+function terapkanTema(tema) {
+    htmlEl.setAttribute('data-bs-theme', tema);
+    localStorage.setItem('tema_raden_uim', tema);
+    iconTheme.className = tema === 'dark' ? 'bi bi-sun text-warning' : 'bi bi-moon-stars';
+}
+terapkanTema(localStorage.getItem('tema_raden_uim') || 'light');
+btnTheme.addEventListener('click', () => terapkanTema(htmlEl.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark'));
+
+new Chart(document.getElementById('chartKompetensi'), {
+    type: 'doughnut',
+    data: {
+        labels: ['Pendidikan', 'Perkuliahan (Proyek)', 'Penelitian (Jurnal)', 'Pengabdian'],
+        datasets: [{
+            data: [<?= $hitung_pilar['pendidikan'] ?>, <?= $hitung_pilar['perkuliahan'] ?>, <?= $hitung_pilar['penelitian'] ?>, <?= $hitung_pilar['pengabdian'] ?>],
+            backgroundColor: ['#198754', '#0d6efd', '#d97706', '#0dcaf0'],
+            borderWidth: 2
+        }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+});
+
+document.querySelectorAll('#filterPilarBeranda button').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('#filterPilarBeranda button').forEach(b => {
+            b.classList.remove('btn-warning', 'fw-semibold', 'active');
+            b.classList.add('btn-outline-secondary');
+        });
+        btn.classList.remove('btn-outline-secondary');
+        btn.classList.add('btn-warning', 'fw-semibold', 'active');
+        const f = btn.getAttribute('data-filter');
+        document.querySelectorAll('.item-showcase').forEach(card => {
+            card.style.display = (f === 'all' || card.getAttribute('data-pilar') === f) ? '' : 'none';
+        });
+    });
+});
+
+function kirimApresiasi(id, btn) {
+    const fd = new FormData();
+    fd.append('id', id);
+    fd.append('jenis', 'apresiasi');
+    fetch('index.php?api=interaksi', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'ok') {
+                document.getElementById('apr-' + id).textContent = res.total;
+                btn.classList.remove('btn-outline-danger');
+                btn.classList.add('btn-danger');
+            }
+        });
+}
+
+const modalDetail = document.getElementById('modalDetailKarya');
+modalDetail.addEventListener('show.bs.modal', e => {
+    const b = e.relatedTarget;
+    const id = b.getAttribute('data-id');
+    const judul = b.getAttribute('data-judul');
+    const kat = b.getAttribute('data-kategori');
+    document.getElementById('mJudul').textContent = judul;
+    document.getElementById('mKategori').textContent = kat;
+    document.getElementById('mRingkasan').textContent = b.getAttribute('data-ringkasan');
+    document.getElementById('mStack').textContent = b.getAttribute('data-stack');
+    document.getElementById('mSitasi').textContent = `Setiawan, R. A. P. (${kat.split('•').pop().trim()}). ${judul}. Portal Akademik Teknik Informatika Universitas Islam Madura.`;
+
+    const fd = new FormData();
+    fd.append('id', id);
+    fd.append('jenis', 'lihat');
+    fetch('index.php?api=interaksi', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'ok') {
+                const vEl = document.getElementById('view-' + id);
+                if (vEl) vEl.textContent = res.total;
+            }
+        });
+
+    const setLink = (elId, url) => {
+        const el = document.getElementById(elId);
+        if (url) { el.href = url; el.classList.remove('d-none'); } else { el.classList.add('d-none'); }
+    };
+    setLink('mBtnDemo', b.getAttribute('data-demo'));
+    setLink('mBtnGithub', b.getAttribute('data-github'));
+    setLink('mBtnDokumen', b.getAttribute('data-dokumen'));
+});
+
+function salinSitasi() {
+    navigator.clipboard.writeText(document.getElementById('mSitasi').textContent);
+    alert('Format sitasi berhasil disalin.');
+}
+</script>
 </body>
 </html>
