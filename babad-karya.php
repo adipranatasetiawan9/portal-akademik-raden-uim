@@ -21,12 +21,12 @@ $pilar_aktif = in_array($_GET['pilar'] ?? '', $pilar_valid, true) ? $_GET['pilar
 $tema_menu = [
     'pendidikan' => [
         'judul' => 'Pendidikan & Kompetensi Akademik',
-        'sub'   => 'Dokumentasi kurikulum Program Studi Teknik Informatika Universitas Islam Madura (UIM) serta capaian kompetensi rekayasa perangkat lunak.',
+        'sub'   => 'Dokumentasi kurikulum Program Studi Teknik Informatika Universitas Islam Madura (UIM) serta penguasaan bahasa pemrograman.',
         'banner_default' => buat_ilustrasi_karya(101, 'SIAKAD OBE', 'pendidikan'),
     ],
     'perkuliahan' => [
         'judul' => 'Perkuliahan & Rekayasa Perangkat Lunak',
-        'sub'   => 'Arsip 5 proyek aplikasi web PHP PDO & MariaDB, Sistem Informasi Geografis (SIG), Blockchain rantai pasok, serta evaluasi akademik.',
+        'sub'   => 'Arsip proyek perangkat lunak berbasis PHP 8 & MariaDB (phpMyAdmin), HTML, CSS, JavaScript, SIG spasial, dan Blockchain.',
         'banner_default' => buat_ilustrasi_karya(102, 'Server System 1448H', 'perkuliahan'),
     ],
     'penelitian' => [
@@ -138,7 +138,7 @@ $daftar_karya = $stmt->fetchAll();
             <div class="col-md-8">
                 <div class="input-group">
                     <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
-                    <input type="text" id="inputCariKarya" class="form-control border-start-0" placeholder="Cari judul, metode (SAW, OBE, SIG, Blockchain), atau tahun...">
+                    <input type="text" id="inputCariKarya" class="form-control border-start-0" placeholder="Cari judul, bahasa (PHP, JavaScript, HTML, CSS, Python, MariaDB), atau tahun...">
                 </div>
             </div>
             <div class="col-md-4 text-md-end small text-body-secondary">
@@ -158,7 +158,8 @@ $daftar_karya = $stmt->fetchAll();
             <?php foreach ($daftar_karya as $k):
                 $id = (int)$k['id_pusaka'];
                 $sampul = tentukan_gambar_karya($k, __DIR__);
-                $stack = $k['teknologi_stack'] ?? 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3';
+                $stack = $k['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
+                $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($k['jumlah_apresiasi'] ?? 0);
             ?>
             <div class="col-md-6 col-lg-4 item-karya" data-cari="<?= htmlspecialchars(strtolower($k['judul_karya'] . ' ' . $k['ringkasan_karya'] . ' ' . $k['tahun_akademik'] . ' ' . $stack)) ?>">
@@ -176,7 +177,9 @@ $daftar_karya = $stmt->fetchAll();
                         <h5 class="fw-bold mb-2"><?= htmlspecialchars($k['judul_karya']) ?></h5>
                         <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars($k['ringkasan_karya']) ?></p>
                         <div class="d-flex flex-wrap gap-1 mb-3">
-                            <span class="badge bg-body-tertiary text-body border small"><?= htmlspecialchars($stack) ?></span>
+                            <?php foreach ($daftar_bahasa as $bhs): ?>
+                                <span class="badge bg-body-tertiary text-body border small"><?= htmlspecialchars($bhs) ?></span>
+                            <?php endforeach; ?>
                             <span class="badge bg-body-tertiary text-body-secondary border small">Unduhan: <?= (int)($k['jumlah_unduh'] ?? 0) ?></span>
                         </div>
                         <div class="d-flex flex-wrap gap-2 pt-3 border-top">

@@ -39,7 +39,7 @@ function rapikan_skema_dan_data(PDO $pdo): void {
     try {
         $kolom = $pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya")->fetchAll(PDO::FETCH_COLUMN);
         if (!in_array('teknologi_stack', $kolom, true)) {
-            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN teknologi_stack varchar(255) DEFAULT 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3' AFTER ringkasan_karya");
+            $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN teknologi_stack varchar(255) DEFAULT 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3' AFTER ringkasan_karya");
         }
         if (!in_array('jumlah_dilihat', $kolom, true)) {
             $pdo->exec("ALTER TABLE arsip_pusaka_karya ADD COLUMN jumlah_dilihat int(11) NOT NULL DEFAULT 0");
@@ -71,19 +71,17 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             nilai varchar(120) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        // Pembersihan satu kali untuk menghapus angka bawaan palsu & menyelaraskan 1 jurnal TA Dr. Hozairi
-        $cek = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_data_murni_v1'")->fetchColumn();
-        if (!$cek) {
+        // Kalibrasi 1: Reset penghitung awal & rapikan 1 jurnal TA Dr. Hozairi
+        $cek1 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_data_murni_v1'")->fetchColumn();
+        if (!$cek1) {
             $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_dilihat int(11) NOT NULL DEFAULT 0");
             $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_unduh int(11) NOT NULL DEFAULT 0");
             $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_apresiasi int(11) NOT NULL DEFAULT 0");
             $pdo->exec("UPDATE arsip_pusaka_karya SET jumlah_dilihat = 0, jumlah_unduh = 0, jumlah_apresiasi = 0");
 
-            // Pastikan hanya 1 artikel jurnal TA Dr. Hozairi yang berada di pilar penelitian
             $pdo->exec("UPDATE arsip_pusaka_karya SET pilar_babad = 'perkuliahan' WHERE kategori_karya NOT LIKE '%Jurnal%' AND judul_karya NOT LIKE '%Jurnal%'");
             $pdo->exec("UPDATE arsip_pusaka_karya SET pilar_babad = 'penelitian' WHERE kategori_karya LIKE '%Jurnal%' OR judul_karya LIKE '%Evaluasi Capaian OBE%'");
 
-            // Perbarui teks trah lengkap pada tabel profil_akademik
             $kol_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
             $afiliasi_lengkap = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
             if (in_array('afiliasi', $kol_profil, true)) {
@@ -92,8 +90,61 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             if (in_array('status_akademik', $kol_profil, true)) {
                 $pdo->prepare("UPDATE profil_akademik SET status_akademik = ?")->execute([$afiliasi_lengkap]);
             }
-
             $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_data_murni_v1', '1')");
+        }
+
+        // Kalibrasi 2: Selaraskan bahasa pemrograman tiap karya sesuai repositori GitHub adipranatasetiawan9
+        $cek2 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_stack_github_v2'")->fetchColumn();
+        if (!$cek2) {
+            $pemetaan_repo = [
+                [
+                    'pola'   => '%BloodChain%',
+                    'stack'  => 'HTML, CSS, JavaScript, Blockchain',
+                    'github' => 'https://github.com/adipranatasetiawan9/BloodChainMalaysia2026',
+                ],
+                [
+                    'pola'   => '%1448H%',
+                    'stack'  => 'JavaScript, HTML, CSS, Node.js',
+                    'github' => 'https://github.com/adipranatasetiawan9/server-system-initiated-1448H',
+                ],
+                [
+                    'pola'   => '%SIG%',
+                    'stack'  => 'HTML, CSS, JavaScript, Leaflet GIS',
+                    'github' => 'https://github.com/adipranatasetiawan9/sig-sumenep-faskes',
+                ],
+                [
+                    'pola'   => '%UMKM%',
+                    'stack'  => 'JavaScript, HTML, CSS, PHP & MariaDB',
+                    'github' => 'https://github.com/adipranatasetiawan9/UMKM-Konten-Promosi',
+                ],
+                [
+                    'pola'   => '%SIAKAD%',
+                    'stack'  => 'PHP 8, PDO, MariaDB (phpMyAdmin), Bootstrap 5.3.3',
+                    'github' => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
+                ],
+                [
+                    'pola'   => '%Simple Additive Weighting%',
+                    'stack'  => 'PHP 8, MariaDB (phpMyAdmin), Python (PY), SAW & OBE',
+                    'github' => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
+                ],
+            ];
+
+            $stmt_stack = $pdo->prepare("UPDATE arsip_pusaka_karya SET teknologi_stack = ?, tautan_github = COALESCE(NULLIF(tautan_github, ''), ?) WHERE judul_karya LIKE ?");
+            foreach ($pemetaan_repo as $repo) {
+                $stmt_stack->execute([$repo['stack'], $repo['github'], $repo['pola']]);
+            }
+
+            // Perbarui kompetensi pada profil agar mencakup seluruh bahasa di GitHub
+            $kol_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
+            $riwayat_baru = "1. S1 Teknik Informatika (Angkatan 2023) — Universitas Islam Madura, Pamekasan\n2. Pengembangan Web Full-Stack — PHP 8 (PDO), MariaDB/phpMyAdmin, HTML, CSS, JavaScript, Bootstrap 5.3.3\n3. Pemrograman & Komputasi Data — Python (PY), Node.js, Pemetaan Spasial SIG & Blockchain\n4. Sistem Pendukung Keputusan (SPK) & Evaluasi OBE — Pemodelan Metode Simple Additive Weighting (SAW)";
+            if (in_array('riwayat_kompetensi', $kol_profil, true)) {
+                $pdo->prepare("UPDATE profil_akademik SET riwayat_kompetensi = ?")->execute([$riwayat_baru]);
+            }
+            if (in_array('daftar_riwayat', $kol_profil, true)) {
+                $pdo->prepare("UPDATE profil_akademik SET daftar_riwayat = ?")->execute([$riwayat_baru]);
+            }
+
+            $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_stack_github_v2', '1')");
         }
     } catch (Throwable $e) {
         // Lewati jika tabel belum siap
@@ -125,7 +176,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
     $j_low = strtolower($judul);
 
     if (str_contains($j_low, 'saw') || str_contains($j_low, 'evaluasi capaian')) {
-        // Ilustrasi Grafik & Matriks Keputusan SAW-OBE
         $bg1 = '#1e293b'; $bg2 = '#0f172a'; $aksen = '#f59e0b'; $label = 'DECISION MATRIX // SAW & OBE';
         $elemen = '<rect x="80" y="90" width="640" height="270" rx="16" fill="#0b1120" stroke="#334155" stroke-width="2"/>'
                 . '<rect x="130" y="230" width="55" height="90" rx="6" fill="#38bdf8"/>'
@@ -138,7 +188,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
                 . '<rect x="490" y="212" width="145" height="24" rx="5" fill="#1e293b"/>'
                 . '<rect x="490" y="249" width="165" height="24" rx="5" fill="#1e293b"/>';
     } elseif (str_contains($j_low, 'siakad')) {
-        // Ilustrasi Dashboard Sistem Informasi Akademik
         $bg1 = '#172554'; $bg2 = '#1e3a8a'; $aksen = '#38bdf8'; $label = 'ACADEMIC SYSTEM // SIAKAD OBE';
         $elemen = '<rect x="70" y="80" width="660" height="290" rx="16" fill="#0f172a" stroke="#3b82f6" stroke-width="2"/>'
                 . '<rect x="70" y="80" width="160" height="290" rx="16" fill="#1e293b"/>'
@@ -150,7 +199,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
                 . '<rect x="570" y="115" width="135" height="75" rx="10" fill="#78350f" stroke="#fbbf24"/>'
                 . '<rect x="260" y="215" width="445" height="125" rx="10" fill="#1e293b"/>';
     } elseif (str_contains($j_low, 'umkm') || str_contains($j_low, 'pemasaran')) {
-        // Ilustrasi Platform Pemasaran Produk UMKM
         $bg1 = '#064e3b'; $bg2 = '#047857'; $aksen = '#34d399'; $label = 'DIGITAL COMMERCE // UMKM';
         $elemen = '<rect x="85" y="85" width="630" height="280" rx="16" fill="#022c22" stroke="#10b981" stroke-width="2"/>'
                 . '<rect x="120" y="120" width="170" height="210" rx="12" fill="#065f46"/>'
@@ -160,7 +208,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
                 . '<rect x="520" y="120" width="160" height="210" rx="12" fill="#065f46"/>'
                 . '<path d="M555 245 L585 205 L615 225 L650 175" fill="none" stroke="#34d399" stroke-width="4"/>';
     } elseif (str_contains($j_low, 'sig') || str_contains($j_low, 'geografis') || str_contains($j_low, 'sumenep')) {
-        // Ilustrasi Peta Spasial & Koordinat SIG
         $bg1 = '#134e4a'; $bg2 = '#0f766e'; $aksen = '#2dd4bf'; $label = 'SPATIAL GIS // PEMETAAN KESEHATAN';
         $elemen = '<rect x="75" y="80" width="650" height="290" rx="16" fill="#042f2e" stroke="#2dd4bf" stroke-width="2"/>'
                 . '<path d="M110 150 Q260 110 380 200 T690 180" fill="none" stroke="#14b8a6" stroke-width="3" stroke-dasharray="8 6"/>'
@@ -171,7 +218,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
                 . '<line x1="240" y1="165" x2="430" y2="215" stroke="#fbbf24" stroke-width="2"/>'
                 . '<line x1="430" y1="215" x2="595" y2="175" stroke="#fbbf24" stroke-width="2"/>';
     } elseif (str_contains($j_low, '1448h') || str_contains($j_low, 'server')) {
-        // Ilustrasi Server System & Kalender Waktu 1448H
         $bg1 = '#1e1b4b'; $bg2 = '#312e81'; $aksen = '#a5b4fc'; $label = 'SERVER AUTOMATION // 1448H';
         $elemen = '<rect x="85" y="85" width="630" height="280" rx="16" fill="#0f172a" stroke="#6366f1" stroke-width="2"/>'
                 . '<circle cx="240" cy="225" r="78" fill="#1e1b4b" stroke="#fbbf24" stroke-width="4"/>'
@@ -182,7 +228,6 @@ function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
                 . '<rect x="365" y="265" width="305" height="45" rx="8" fill="#1e293b" stroke="#4f46e5"/>'
                 . '<circle cx="395" cy="157" r="6" fill="#10b981"/><circle cx="395" cy="222" r="6" fill="#10b981"/><circle cx="395" cy="287" r="6" fill="#fbbf24"/>';
     } else {
-        // Ilustrasi Blockchain & Rantai Pasok Transfusi Darah
         $bg1 = '#450a0a'; $bg2 = '#7f1d1d'; $aksen = '#fca5a5'; $label = 'BLOCKCHAIN LEDGER // SUPPLY CHAIN';
         $elemen = '<rect x="75" y="85" width="650" height="280" rx="16" fill="#1f0707" stroke="#ef4444" stroke-width="2"/>'
                 . '<rect x="115" y="165" width="130" height="120" rx="14" fill="#7f1d1d" stroke="#f87171" stroke-width="2.5"/>'

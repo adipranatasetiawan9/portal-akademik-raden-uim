@@ -70,7 +70,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $tahun = trim($_POST['tahun_akademik'] ?? date('Y'));
             $judul = trim($_POST['judul_karya'] ?? '');
             $ringkasan = trim($_POST['ringkasan_karya'] ?? '');
-            $stack = trim($_POST['teknologi_stack'] ?? 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3');
+            $stack = trim($_POST['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3');
             $demo = trim($_POST['tautan_demo'] ?? '');
             $github = trim($_POST['tautan_github'] ?? '');
             $sampul = trim($_POST['url_sampul'] ?? '');
@@ -277,6 +277,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $total_unduh = array_sum(array_column($semua_karya, 'jumlah_unduh'));
     $total_apr = array_sum(array_column($semua_karya, 'jumlah_apresiasi'));
     $total_riset = count(array_filter($semua_karya, fn($r) => ($r['pilar_babad'] ?? '') === 'penelitian'));
+    $pilihan_stack = ['PHP 8', 'MariaDB (phpMyAdmin)', 'JavaScript', 'HTML', 'CSS', 'Python (PY)', 'Bootstrap 5.3.3'];
 ?>
     <nav class="navbar navbar-dark navbar-custom py-3">
         <div class="container">
@@ -294,7 +295,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="alert alert-<?= $tipe_alert ?>"><?= htmlspecialchars($pesan_status) ?></div>
         <?php endif; ?>
 
-        <!-- Ringkasan Data Nyata -->
         <div class="row g-3 mb-4">
             <div class="col-6 col-lg-3">
                 <div class="card-clean p-3">
@@ -322,7 +322,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         </div>
 
-        <!-- Tab Menu Pengelola -->
         <ul class="nav nav-tabs mb-4" role="tablist">
             <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tabUnggah" type="button">Unggah Karya</button></li>
             <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabKelola" type="button">Kelola Arsip (<?= count($semua_karya) ?>)</button></li>
@@ -332,7 +331,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         </ul>
 
         <div class="tab-content">
-            <!-- TAB 1: UNGGAH -->
             <div class="tab-pane fade show active" id="tabUnggah">
                 <div class="card-clean p-4">
                     <h5 class="fw-bold mb-3">Unggah Tugas, Proyek Aplikasi, atau Jurnal</h5>
@@ -369,8 +367,13 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <textarea name="ringkasan_karya" rows="3" class="form-control" required></textarea>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Teknologi / Metode</label>
-                                <input type="text" name="teknologi_stack" class="form-control" value="PHP 8, PDO, MariaDB, Bootstrap 5.3.3">
+                                <label class="form-label small fw-semibold">Bahasa Pemrograman &amp; Database (Klik Cepat)</label>
+                                <input type="text" name="teknologi_stack" id="inpStackBaru" class="form-control mb-2" value="PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3">
+                                <div class="d-flex flex-wrap gap-1">
+                                    <?php foreach ($pilihan_stack as $st): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="tambahStack('inpStackBaru', '<?= $st ?>')">+ <?= $st ?></button>
+                                    <?php endforeach; ?>
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold">Unggah Berkas (PDF, DOCX, ZIP, PPTX)</label>
@@ -401,7 +404,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <!-- TAB 2: KELOLA -->
             <div class="tab-pane fade" id="tabKelola">
                 <div class="card-clean p-4">
                     <h5 class="fw-bold mb-3">Daftar Arsip Tersimpan</h5>
@@ -410,7 +412,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             <thead>
                                 <tr class="small">
                                     <th>ID</th>
-                                    <th>Menu &amp; Kategori</th>
+                                    <th>Menu &amp; Bahasa</th>
                                     <th>Judul</th>
                                     <th class="text-end">Aksi</th>
                                 </tr>
@@ -421,7 +423,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                     <td class="small">#<?= (int)$item['id_pusaka'] ?></td>
                                     <td>
                                         <span class="badge text-bg-warning"><?= htmlspecialchars(strtoupper($item['pilar_babad'])) ?></span>
-                                        <div class="small text-body-secondary"><?= htmlspecialchars($item['kategori_karya'] ?? '') ?></div>
+                                        <div class="small text-body-secondary mt-1"><?= htmlspecialchars($item['teknologi_stack'] ?? '') ?></div>
                                     </td>
                                     <td class="fw-semibold small"><?= htmlspecialchars($item['judul_karya']) ?></td>
                                     <td class="text-end text-nowrap">
@@ -452,7 +454,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <!-- TAB 3: BANNER MENU -->
             <div class="tab-pane fade" id="tabBanner">
                 <div class="card-clean p-4">
                     <h5 class="fw-bold mb-3">Ubah Gambar &amp; Judul Header per Menu</h5>
@@ -488,7 +489,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <!-- TAB 4: PROFIL -->
             <div class="tab-pane fade" id="tabProfil">
                 <div class="card-clean p-4">
                     <h5 class="fw-bold mb-3">Perbarui Profil &amp; Riwayat Pendidikan</h5>
@@ -527,7 +527,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <!-- TAB 5: LOG -->
             <div class="tab-pane fade" id="tabLog">
                 <div class="card-clean p-4">
                     <h5 class="fw-bold mb-3">Catatan Aktivitas Pengelola</h5>
@@ -556,7 +555,6 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </main>
 
-    <!-- Modal Edit -->
     <div class="modal fade" id="modalEditArsip" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <form method="POST" enctype="multipart/form-data" class="modal-content">
@@ -594,8 +592,13 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             <textarea name="ringkasan_karya" id="eRingkasan" rows="3" class="form-control" required></textarea>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small">Teknologi</label>
-                            <input type="text" name="teknologi_stack" id="eStack" class="form-control">
+                            <label class="form-label small">Bahasa Pemrograman &amp; Database</label>
+                            <input type="text" name="teknologi_stack" id="eStack" class="form-control mb-2">
+                            <div class="d-flex flex-wrap gap-1">
+                                <?php foreach ($pilihan_stack as $st): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="tambahStack('eStack', '<?= $st ?>')">+ <?= $st ?></button>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small">Ganti Gambar Sampul (Opsional)</label>
@@ -620,6 +623,14 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+    function tambahStack(inputId, nilai) {
+        const inp = document.getElementById(inputId);
+        const bagian = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!bagian.includes(nilai)) {
+            bagian.push(nilai);
+            inp.value = bagian.join(', ');
+        }
+    }
     function pratinjauGambar(input, targetId) {
         const img = document.getElementById(targetId);
         if (input.files && input.files[0]) {

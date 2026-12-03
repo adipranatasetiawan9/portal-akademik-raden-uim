@@ -3,7 +3,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
 
-// Endpoint AJAX Real-Time untuk Apresiasi & Penghitung Dilihat
 if (isset($_GET['api']) && $_GET['api'] === 'interaksi' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $id_karya = (int)($_POST['id'] ?? 0);
@@ -27,18 +26,16 @@ if (!str_contains(strtolower($afiliasi), 'kerajaan')) {
     $afiliasi = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
 }
 $kutipan = $profil_raw['kutipan_utama'] ?? $profil_raw['kutipan_banner'] ?? 'Keterbatasan perangkat keras bukan penghalang bagi nalar rekayasa; ketekunan merancang arsitektur kode dari perangkat lunak mobile adalah bukti bahwa ilmu pengetahuan harus diwujudkan dalam karya nyata.';
-$riwayat_teks = $profil_raw['riwayat_kompetensi'] ?? $profil_raw['daftar_riwayat'] ?? "1. S1 Teknik Informatika (Angkatan 2023) — Universitas Islam Madura, Pamekasan\n2. Rekayasa Sistem Informasi & Aplikasi Web — PHP (PDO), MariaDB/MySQL, JavaScript, Bootstrap 5.3.3\n3. Sistem Informasi Geografis (SIG) & Rantai Pasok Digital — Pemetaan Spasial & Blockchain\n4. Sistem Pendukung Keputusan (SPK) & Evaluasi OBE — Pemodelan Metode Simple Additive Weighting (SAW)";
+$riwayat_teks = $profil_raw['riwayat_kompetensi'] ?? $profil_raw['daftar_riwayat'] ?? "1. S1 Teknik Informatika (Angkatan 2023) — Universitas Islam Madura, Pamekasan\n2. Pengembangan Web Full-Stack — PHP 8 (PDO), MariaDB/phpMyAdmin, HTML, CSS, JavaScript, Bootstrap 5.3.3\n3. Pemrograman & Komputasi Data — Python (PY), Node.js, Pemetaan Spasial SIG & Blockchain\n4. Sistem Pendukung Keputusan (SPK) & Evaluasi OBE — Pemodelan Metode Simple Additive Weighting (SAW)";
 $biografi = $profil_raw['biografi_singkat'] ?? $profil_raw['narasi_biografi'] ?? 'Berangkat dari Pamekasan, Madura dengan menjunjung marwah leluhur Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah dari Keraton Kerajaan Tulungagung, seluruh proyek perangkat lunak, tugas perkuliahan, dan publikasi ilmiah yang dikerjakan selama menempuh pendidikan di Universitas Islam Madura didokumentasikan secara terstruktur dalam basis data aktif sebagai rekam jejak profesional pasca-kelulusan.';
 $foto_profil = !empty($profil_raw['foto_profil']) ? $profil_raw['foto_profil'] : 'pusaka-media/profil_raden_1796082347.png';
 
 $karya_pilihan = $pdo->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka ASC")->fetchAll();
 $hitung_pilar = ['pendidikan' => 0, 'perkuliahan' => 0, 'penelitian' => 0, 'pengabdian' => 0];
 $total_unduhan = 0;
-$total_apresiasi = 0;
-foreach ($pdo->query("SELECT pilar_babad, COUNT(*) AS jml, COALESCE(SUM(jumlah_unduh),0) AS unduh, COALESCE(SUM(jumlah_apresiasi),0) AS apr FROM arsip_pusaka_karya GROUP BY pilar_babad") as $row) {
+foreach ($pdo->query("SELECT pilar_babad, COUNT(*) AS jml, COALESCE(SUM(jumlah_unduh),0) AS unduh FROM arsip_pusaka_karya GROUP BY pilar_babad") as $row) {
     $hitung_pilar[$row['pilar_babad']] = (int)$row['jml'];
     $total_unduhan += (int)$row['unduh'];
-    $total_apresiasi += (int)$row['apr'];
 }
 $total_karya = array_sum($hitung_pilar);
 $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
@@ -48,7 +45,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>R. ADI PRANATA SETIAWAN — Portal Akademik & Rekayasa Perangkat Lunak</title>
+    <title>R. ADI PRANATA SETIAWAN — Portal Akademik &amp; Rekayasa Perangkat Lunak</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@600;700&display=swap" rel="stylesheet">
@@ -104,6 +101,11 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             width: 100%;
             height: 100%;
             object-fit: cover;
+        }
+        .badge-lang {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.28em 0.6em;
         }
     </style>
 </head>
@@ -193,7 +195,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 </header>
 
 <main class="container py-5">
-    <!-- Profil & Grafik Distribusi -->
     <section class="card-clean p-4 p-lg-5 mb-5">
         <div class="row g-4 align-items-center">
             <div class="col-md-4 col-lg-3 text-center">
@@ -234,7 +235,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         </div>
     </section>
 
-    <!-- 4 Menu Pilar Akademik -->
     <section class="mb-5">
         <div class="mb-4">
             <h3 class="h4 fw-bold mb-1">Ruang Menu Akademik &amp; Rekayasa</h3>
@@ -244,8 +244,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             <?php
             $daftar_pilar = [
                 ['kode' => 'pendidikan',  'nama' => 'Pendidikan',  'ikon' => 'bi-mortarboard', 'desk' => 'Kurikulum Teknik Informatika UIM, capaian pembelajaran, & kompetensi inti.'],
-                ['kode' => 'perkuliahan', 'nama' => 'Perkuliahan', 'ikon' => 'bi-code-square',  'desk' => 'Proyek aplikasi web PHP PDO & MariaDB, SIG spasial, Blockchain, & SPK SAW.'],
-                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Artikel jurnal ilmiah Proposal Tugas Akhir (bimbingan Dr. Hozairi) & riset OBE.'],
+                ['kode' => 'perkuliahan', 'nama' => 'Perkuliahan', 'ikon' => 'bi-code-square',  'desk' => 'Proyek aplikasi web PHP PDO & MariaDB/phpMyAdmin, HTML, CSS, JavaScript, SIG, & Blockchain.'],
+                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Artikel jurnal ilmiah Proposal Tugas Akhir (bimbingan Dr. Hozairi) & pemodelan SAW-OBE.'],
                 ['kode' => 'pengabdian',  'nama' => 'Pengabdian',  'ikon' => 'bi-people',       'desk' => 'Implementasi sistem informasi tepat guna dan digitalisasi layanan masyarakat.'],
             ];
             foreach ($daftar_pilar as $p):
@@ -269,12 +269,11 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         </div>
     </section>
 
-    <!-- 6 Proyek & Jurnal -->
     <section>
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
                 <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak &amp; Jurnal</h3>
-                <p class="small text-body-secondary mb-0">Seluruh data ditarik langsung dari basis data MySQL aktif.</p>
+                <p class="small text-body-secondary mb-0">Teknologi dan bahasa pemrograman disesuaikan dengan repositori GitHub aktif.</p>
             </div>
             <div class="btn-group btn-group-sm" role="group" id="filterPilarBeranda">
                 <button type="button" class="btn btn-warning fw-semibold active" data-filter="all">Semua (<?= $total_karya ?>)</button>
@@ -288,7 +287,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 $id = (int)$item['id_pusaka'];
                 $pilar = $item['pilar_babad'] ?? 'perkuliahan';
                 $sampul = tentukan_gambar_karya($item, __DIR__);
-                $stack = $item['teknologi_stack'] ?? 'PHP 8, PDO, MariaDB, Bootstrap 5.3.3';
+                $stack = $item['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
+                $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($item['jumlah_apresiasi'] ?? 0);
                 $dilihat = (int)($item['jumlah_dilihat'] ?? 0);
             ?>
@@ -306,15 +306,12 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     <div class="p-4 flex-grow-1 d-flex flex-column">
                         <h5 class="fw-bold mb-2"><?= htmlspecialchars($item['judul_karya']) ?></h5>
                         <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars(mb_strimwidth($item['ringkasan_karya'], 0, 145, '...')) ?></p>
-                        <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
-                            <span class="badge bg-body-tertiary text-body border small text-truncate">
-                                <?= htmlspecialchars($stack) ?>
-                            </span>
-                            <span class="small text-body-secondary text-nowrap">
-                                <i class="bi bi-eye me-1"></i><span id="view-<?= $id ?>"><?= $dilihat ?></span>
-                            </span>
+                        <div class="d-flex flex-wrap gap-1 mb-3">
+                            <?php foreach ($daftar_bahasa as $bhs): ?>
+                                <span class="badge bg-body-tertiary text-body border badge-lang"><?= htmlspecialchars($bhs) ?></span>
+                            <?php endforeach; ?>
                         </div>
-                        <div class="d-flex gap-2 pt-3 border-top">
+                        <div class="d-flex align-items-center gap-2 pt-3 border-top">
                             <button type="button" class="btn btn-sm btn-warning fw-semibold flex-grow-1"
                                 data-bs-toggle="modal" data-bs-target="#modalDetailKarya"
                                 data-id="<?= $id ?>"
@@ -327,6 +324,9 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                                 data-dokumen="<?= !empty($item['berkas_dokumen']) ? 'babad-karya.php?unduh=' . $id : '' ?>">
                                 Detail &amp; Sitasi
                             </button>
+                            <span class="small text-body-secondary px-1" title="Dilihat">
+                                <i class="bi bi-eye me-1"></i><span id="view-<?= $id ?>"><?= $dilihat ?></span>
+                            </span>
                             <button type="button" class="btn btn-sm btn-outline-danger px-2" onclick="kirimApresiasi(<?= $id ?>, this)" title="Apresiasi">
                                 <i class="bi bi-heart-fill me-1"></i><span id="apr-<?= $id ?>"><?= $apresiasi ?></span>
                             </button>
@@ -344,7 +344,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     </section>
 </main>
 
-<!-- Modal Detail & Sitasi -->
 <div class="modal fade" id="modalDetailKarya" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
@@ -358,7 +357,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             <div class="modal-body">
                 <p class="text-body-secondary" id="mRingkasan"></p>
                 <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
-                    <div class="small fw-bold mb-1">Teknologi &amp; Metodologi:</div>
+                    <div class="small fw-bold mb-1">Bahasa Pemrograman, Basis Data &amp; Metodologi:</div>
                     <div class="small" id="mStack"></div>
                 </div>
                 <div class="p-3 rounded-3 bg-body-tertiary border">
@@ -381,7 +380,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 <footer class="bg-dark text-light py-4 mt-5 border-top border-warning">
     <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 small">
         <div>&copy; <?= date('Y') ?> <strong>R. ADI PRANATA SETIAWAN</strong> — Teknik Informatika Universitas Islam Madura.</div>
-        <div class="text-warning">Bootstrap 5.3.3 • PHP 8 PDO • MySQL</div>
+        <div class="text-warning">Bootstrap 5.3.3 • PHP 8 PDO • MariaDB / phpMyAdmin</div>
     </div>
 </footer>
 
