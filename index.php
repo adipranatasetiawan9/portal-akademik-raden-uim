@@ -3,6 +3,74 @@ declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
 
+// Sinkronisasi otomatis proyek Sistem Cerdas Analisis Sentimen BRImo ke basis data
+try {
+    $cek_brimo = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_github = ? OR judul_karya LIKE ? LIMIT 1");
+    $cek_brimo->execute(['https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-', '%BRImo%']);
+    $id_brimo = $cek_brimo->fetchColumn();
+
+    $kolom_ada = [];
+    foreach ($pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya") as $col) {
+        $kolom_ada[] = $col['Field'];
+    }
+
+    $berkas_brimo = file_exists(__DIR__ . '/pusaka-media/laporan_blueprint_sentimen_brimo.pdf')
+        ? 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'
+        : '';
+
+    if (!$id_brimo) {
+        $data_baru = [
+            'pilar_babad'      => 'perkuliahan',
+            'kategori_karya'   => 'Sistem Cerdas Lanjut',
+            'judul_karya'      => 'Analisis Sentimen Ulasan Aplikasi BRImo (Naive Bayes)',
+            'ringkasan_karya'  => 'Aplikasi web Sistem Cerdas Lanjut (bimbingan DR. Miftahul Walid, M.Kom/M.Si) untuk mengklasifikasikan 1.482 ulasan aplikasi mobile banking BRImo di Google Play Store ke dalam sentimen Positif, Negatif, dan Netral menggunakan algoritma Multinomial Naive Bayes (akurasi 85,19% pada 297 data uji). Dilengkapi backend Flask, basis data SQLite, dashboard ringkasan, analisis batch unggah CSV, riwayat ulasan, dan halaman Admin berbasis session.',
+            'teknologi_stack'  => 'Python 3.14, Flask, Naive Bayes, SQLite, Bootstrap 5.3.3',
+            'tahun_akademik'   => '2026',
+            'tautan_demo'      => '',
+            'tautan_github'    => 'https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-',
+            'berkas_dokumen'   => $berkas_brimo,
+            'jumlah_apresiasi' => 1,
+            'jumlah_dilihat'   => 1,
+            'jumlah_unduh'     => 0,
+        ];
+        foreach ($kolom_ada as $k_col) {
+            if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                $data_baru[$k_col] = 'pusaka-media/sampul_sentimen_brimo.png';
+            }
+        }
+        $kolom_insert = [];
+        $nilai_insert = [];
+        foreach ($data_baru as $k => $v) {
+            if (in_array($k, $kolom_ada, true)) {
+                $kolom_insert[] = $k;
+                $nilai_insert[] = $v;
+            }
+        }
+        if ($kolom_insert) {
+            $tanda = implode(', ', array_fill(0, count($kolom_insert), '?'));
+            $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $kolom_insert) . ") VALUES ({$tanda})")->execute($nilai_insert);
+        }
+    } else {
+        $upd_fields = [];
+        $upd_vals = [];
+        foreach ($kolom_ada as $k_col) {
+            if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                $upd_fields[] = "{$k_col} = ?";
+                $upd_vals[] = 'pusaka-media/sampul_sentimen_brimo.png';
+            }
+        }
+        if ($berkas_brimo !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
+            $upd_fields[] = "berkas_dokumen = ?";
+            $upd_vals[] = $berkas_brimo;
+        }
+        if ($upd_fields) {
+            $upd_vals[] = $id_brimo;
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_fields) . " WHERE id_pusaka = ?")->execute($upd_vals);
+        }
+    }
+} catch (Throwable $e) {
+}
+
 if (isset($_GET['api']) && $_GET['api'] === 'interaksi' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $id_karya = (int)($_POST['id'] ?? 0);
@@ -114,7 +182,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 </head>
 <body>
 
-<!-- Filter SVG Ultra HD Edge Sharpening -->
 <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
     <defs>
         <filter id="ultraHdSharpen" color-interpolation-filters="sRGB">
@@ -227,7 +294,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     <?= htmlspecialchars($afiliasi) ?>
                 </p>
 
-                <!-- Galeri Foto Trah (Diselaraskan dengan gaya kartu foto profil utama) -->
                 <div class="row g-2 mb-3">
                     <div class="col-6">
                         <div class="p-2 border rounded-3 bg-body-tertiary text-center h-100 d-flex flex-column justify-content-between">
@@ -347,6 +413,9 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 $id = (int)$item['id_pusaka'];
                 $pilar = $item['pilar_babad'] ?? 'perkuliahan';
                 $sampul = tentukan_gambar_karya($item, __DIR__);
+                if (stripos($item['judul_karya'], 'BRImo') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')) {
+                    $sampul = 'pusaka-media/sampul_sentimen_brimo.png';
+                }
                 $stack = $item['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($item['jumlah_apresiasi'] ?? 0);
@@ -412,7 +481,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     </section>
 </main>
 
-<!-- Modal Perbesar Foto Trah Leluhur -->
 <div class="modal fade" id="modalFotoTrah" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content bg-dark text-white border-warning">
