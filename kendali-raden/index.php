@@ -115,9 +115,11 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $demo = trim($_POST['tautan_demo'] ?? '');
             $github = trim($_POST['tautan_github'] ?? '');
 
-            $lama = $pdo->prepare("SELECT sampul_gambar FROM arsip_pusaka_karya WHERE id_pusaka = ?");
+            $lama = $pdo->prepare("SELECT sampul_gambar, berkas_dokumen FROM arsip_pusaka_karya WHERE id_pusaka = ?");
             $lama->execute([$id_edit]);
-            $sampul = (string)$lama->fetchColumn();
+            $row_lama = $lama->fetch() ?: [];
+            $sampul = (string)($row_lama['sampul_gambar'] ?? '');
+            $berkas = (string)($row_lama['berkas_dokumen'] ?? '');
 
             if (!empty($_FILES['edit_sampul']['name']) && $_FILES['edit_sampul']['error'] === UPLOAD_ERR_OK) {
                 $ext = strtolower(pathinfo($_FILES['edit_sampul']['name'], PATHINFO_EXTENSION));
@@ -129,8 +131,18 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $sql = "UPDATE arsip_pusaka_karya SET pilar_babad=?, kategori_karya=?, tahun_akademik=?, judul_karya=?, ringkasan_karya=?, teknologi_stack=?, sampul_gambar=?, tautan_demo=?, tautan_github=? WHERE id_pusaka=?";
-            $pdo->prepare($sql)->execute([$pilar, $kat, $tahun, $judul, $ringkasan, $stack, $sampul, $demo ?: null, $github ?: null, $id_edit]);
+            if (!empty($_FILES['edit_dokumen']['name']) && $_FILES['edit_dokumen']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['edit_dokumen']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['pdf', 'doc', 'docx', 'zip', 'pptx', 'xlsx'], true)) {
+                    $nama_baru = 'dok_' . time() . '_' . random_int(100, 999) . '.' . $ext;
+                    if (move_uploaded_file($_FILES['edit_dokumen']['tmp_name'], $dir_dok . $nama_baru)) {
+                        $berkas = 'pusaka-dokumen/' . $nama_baru;
+                    }
+                }
+            }
+
+            $sql = "UPDATE arsip_pusaka_karya SET pilar_babad=?, kategori_karya=?, tahun_akademik=?, judul_karya=?, ringkasan_karya=?, teknologi_stack=?, sampul_gambar=?, berkas_dokumen=?, tautan_demo=?, tautan_github=? WHERE id_pusaka=?";
+            $pdo->prepare($sql)->execute([$pilar, $kat, $tahun, $judul, $ringkasan, $stack, $sampul, $berkas ?: null, $demo ?: null, $github ?: null, $id_edit]);
             catat_log_kendali($pdo, 'Menyunting arsip #' . $id_edit);
             $pesan_status = 'Perubahan pada arsip #' . $id_edit . ' berhasil disimpan.';
         }
@@ -277,7 +289,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $total_unduh = array_sum(array_column($semua_karya, 'jumlah_unduh'));
     $total_apr = array_sum(array_column($semua_karya, 'jumlah_apresiasi'));
     $total_riset = count(array_filter($semua_karya, fn($r) => ($r['pilar_babad'] ?? '') === 'penelitian'));
-    $pilihan_stack = ['PHP 8', 'MariaDB (phpMyAdmin)', 'JavaScript', 'HTML', 'CSS', 'Python (PY)', 'Bootstrap 5.3.3'];
+    $pilihan_stack = ['PHP 8 (PDO)', 'MariaDB (phpMyAdmin)', 'JavaScript', 'HTML', 'CSS', 'Bootstrap 5', 'Chart.js', 'SAW & OBE'];
 ?>
     <nav class="navbar navbar-dark navbar-custom py-3">
         <div class="container">
@@ -304,7 +316,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             <div class="col-6 col-lg-3">
                 <div class="card-clean p-3">
-                    <div class="small text-body-secondary">Jurnal Ilmiah</div>
+                    <div class="small text-body-secondary">Jurnal SINTA 1</div>
                     <div class="fs-3 fw-bold text-warning-emphasis"><?= $total_riset ?></div>
                 </div>
             </div>
@@ -333,7 +345,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="tab-content">
             <div class="tab-pane fade show active" id="tabUnggah">
                 <div class="card-clean p-4">
-                    <h5 class="fw-bold mb-3">Unggah Tugas, Proyek Aplikasi, atau Jurnal</h5>
+                    <h5 class="fw-bold mb-3">Unggah Tugas, Proyek Aplikasi, atau Jurnal Ilmiah</h5>
                     <form method="POST" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
                         <div class="row g-3">
@@ -341,7 +353,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <label class="form-label small fw-semibold">Menu Tujuan</label>
                                 <select name="pilar_babad" class="form-select">
                                     <option value="perkuliahan">Perkuliahan (Proyek &amp; Tugas)</option>
-                                    <option value="penelitian">Penelitian (Artikel Jurnal)</option>
+                                    <option value="penelitian">Penelitian (Jurnal Ilmiah SINTA 1)</option>
                                     <option value="pendidikan">Pendidikan (Kurikulum UIM)</option>
                                     <option value="pengabdian">Pengabdian Masyarakat</option>
                                 </select>
@@ -350,7 +362,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <label class="form-label small fw-semibold">Kategori Luaran</label>
                                 <select name="kategori_karya" class="form-select">
                                     <option value="Proyek Aplikasi">Proyek Aplikasi</option>
-                                    <option value="Artikel Jurnal">Artikel Jurnal</option>
+                                    <option value="Jurnal Ilmiah SINTA 1">Jurnal Ilmiah SINTA 1</option>
                                     <option value="Tugas Harian">Tugas Harian</option>
                                 </select>
                             </div>
@@ -368,7 +380,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold">Bahasa Pemrograman &amp; Database (Klik Cepat)</label>
-                                <input type="text" name="teknologi_stack" id="inpStackBaru" class="form-control mb-2" value="PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3">
+                                <input type="text" name="teknologi_stack" id="inpStackBaru" class="form-control mb-2" value="PHP 8 (PDO), MariaDB (phpMyAdmin), Bootstrap 5">
                                 <div class="d-flex flex-wrap gap-1">
                                     <?php foreach ($pilihan_stack as $st): ?>
                                         <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="tambahStack('inpStackBaru', '<?= $st ?>')">+ <?= $st ?></button>
@@ -376,7 +388,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Unggah Berkas (PDF, DOCX, ZIP, PPTX)</label>
+                                <label class="form-label small fw-semibold">Unggah Berkas PDF / Dokumen</label>
                                 <input type="file" name="file_dokumen" class="form-control">
                             </div>
                             <div class="col-md-6">
@@ -390,7 +402,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold">Tautan Demo Aplikasi / Jurnal Online</label>
-                                <input type="url" name="tautan_demo" class="form-control" placeholder="https://...">
+                                <input type="url" name="tautan_demo" class="form-control" placeholder="http://...">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold">Tautan Repositori GitHub</label>
@@ -465,7 +477,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <select name="kode_menu" class="form-select">
                                     <option value="pendidikan">Pendidikan</option>
                                     <option value="perkuliahan">Perkuliahan</option>
-                                    <option value="penelitian">Penelitian</option>
+                                    <option value="penelitian">Penelitian (Jurnal SINTA 1)</option>
                                     <option value="pengabdian">Pengabdian</option>
                                 </select>
                             </div>
@@ -588,10 +600,10 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             <input type="text" name="judul_karya" id="eJudul" class="form-control" required>
                         </div>
                         <div class="col-12">
-                            <label class="form-label small">Ringkasan</label>
+                            <label class="form-label small">Ringkasan / Abstrak</label>
                             <textarea name="ringkasan_karya" id="eRingkasan" rows="3" class="form-control" required></textarea>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12">
                             <label class="form-label small">Bahasa Pemrograman &amp; Database</label>
                             <input type="text" name="teknologi_stack" id="eStack" class="form-control mb-2">
                             <div class="d-flex flex-wrap gap-1">
@@ -605,7 +617,11 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             <input type="file" name="edit_sampul" accept="image/*" class="form-control">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small">Tautan Demo</label>
+                            <label class="form-label small">Unggah / Ganti Berkas PDF (Opsional)</label>
+                            <input type="file" name="edit_dokumen" accept=".pdf,.doc,.docx,.zip" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Tautan Demo / Sistem</label>
                             <input type="url" name="tautan_demo" id="eDemo" class="form-control">
                         </div>
                         <div class="col-md-6">
