@@ -53,31 +53,12 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bs-tertiary-bg);
-            line-height: 1.65;
-        }
-        h1, h2, h3, h4, .font-heading {
-            font-family: 'Lora', serif;
-        }
-        .navbar-custom {
-            background-color: #0f172a;
-            border-bottom: 3px solid #d97706;
-        }
-        .brand-full {
-            font-family: 'Lora', serif;
-            font-size: 0.92rem;
-            letter-spacing: 0.02em;
-            line-height: 1.25;
-        }
-        @media (min-width: 768px) {
-            .brand-full { font-size: 1.08rem; }
-        }
-        .hero-section {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            border-bottom: 1px solid rgba(217, 119, 6, 0.35);
-        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bs-tertiary-bg); line-height: 1.65; }
+        h1, h2, h3, h4, .font-heading { font-family: 'Lora', serif; }
+        .navbar-custom { background-color: #0f172a; border-bottom: 3px solid #d97706; }
+        .brand-full { font-family: 'Lora', serif; font-size: 0.92rem; letter-spacing: 0.02em; line-height: 1.25; }
+        @media (min-width: 768px) { .brand-full { font-size: 1.08rem; } }
+        .hero-section { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-bottom: 1px solid rgba(217, 119, 6, 0.35); }
         .card-clean {
             background-color: var(--bs-body-bg);
             border: 1px solid var(--bs-border-color);
@@ -97,16 +78,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             border-top-left-radius: 13px;
             border-top-right-radius: 13px;
         }
-        .cover-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        .badge-lang {
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 0.28em 0.6em;
-        }
+        .cover-box img { width: 100%; height: 100%; object-fit: cover; }
+        .badge-lang { font-size: 0.72rem; font-weight: 600; padding: 0.28em 0.6em; }
     </style>
 </head>
 <body>
@@ -151,8 +124,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     “<?= htmlspecialchars($kutipan) ?>”
                 </p>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="babad-karya.php?pilar=perkuliahan" class="btn btn-warning fw-semibold px-4">
-                        <i class="bi bi-folder2-open me-2"></i>Lihat Semua Proyek (<?= $total_karya ?>)
+                    <a href="babad-karya.php?pilar=penelitian" class="btn btn-warning fw-semibold px-4">
+                        <i class="bi bi-journal-richtext me-2"></i>Baca Jurnal SINTA 1
                     </a>
                     <a href="https://github.com/adipranatasetiawan9" target="_blank" rel="noopener" class="btn btn-outline-light px-4">
                         <i class="bi bi-github me-2"></i>GitHub @adipranatasetiawan9
@@ -172,7 +145,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                         <div class="col-6">
                             <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
                                 <div class="fs-3 fw-bold text-warning"><?= $hitung_pilar['penelitian'] ?></div>
-                                <div class="small text-light opacity-75">Jurnal Ilmiah</div>
+                                <div class="small text-light opacity-75">Jurnal SINTA 1</div>
                             </div>
                         </div>
                         <div class="col-6">
@@ -245,7 +218,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             $daftar_pilar = [
                 ['kode' => 'pendidikan',  'nama' => 'Pendidikan',  'ikon' => 'bi-mortarboard', 'desk' => 'Kurikulum Teknik Informatika UIM, capaian pembelajaran, & kompetensi inti.'],
                 ['kode' => 'perkuliahan', 'nama' => 'Perkuliahan', 'ikon' => 'bi-code-square',  'desk' => 'Proyek aplikasi web PHP PDO & MariaDB/phpMyAdmin, HTML, CSS, JavaScript, SIG, & Blockchain.'],
-                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Artikel jurnal ilmiah Proposal Tugas Akhir (bimbingan Dr. Hozairi) & pemodelan SAW-OBE.'],
+                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Naskah artikel jurnal ilmiah SINTA 1 (bimbingan Dr. Hozairi) mengenai SIAKAD OBE-EWS & SAW.'],
                 ['kode' => 'pengabdian',  'nama' => 'Pengabdian',  'ikon' => 'bi-people',       'desk' => 'Implementasi sistem informasi tepat guna dan digitalisasi layanan masyarakat.'],
             ];
             foreach ($daftar_pilar as $p):
@@ -272,13 +245,13 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     <section>
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
-                <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak &amp; Jurnal</h3>
-                <p class="small text-body-secondary mb-0">Teknologi dan bahasa pemrograman disesuaikan dengan repositori GitHub aktif.</p>
+                <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak &amp; Jurnal SINTA 1</h3>
+                <p class="small text-body-secondary mb-0">Seluruh karya terhubung dengan repositori GitHub dan naskah publikasi ilmiah.</p>
             </div>
             <div class="btn-group btn-group-sm" role="group" id="filterPilarBeranda">
                 <button type="button" class="btn btn-warning fw-semibold active" data-filter="all">Semua (<?= $total_karya ?>)</button>
                 <button type="button" class="btn btn-outline-secondary" data-filter="perkuliahan">Proyek (<?= $hitung_pilar['perkuliahan'] ?>)</button>
-                <button type="button" class="btn btn-outline-secondary" data-filter="penelitian">Jurnal (<?= $hitung_pilar['penelitian'] ?>)</button>
+                <button type="button" class="btn btn-outline-secondary" data-filter="penelitian">Jurnal SINTA 1 (<?= $hitung_pilar['penelitian'] ?>)</button>
             </div>
         </div>
 
@@ -291,12 +264,14 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($item['jumlah_apresiasi'] ?? 0);
                 $dilihat = (int)($item['jumlah_dilihat'] ?? 0);
+                $berkas_rel = trim((string)($item['berkas_dokumen'] ?? ''));
+                $ada_berkas = ($berkas_rel !== '' && file_exists(__DIR__ . '/' . $berkas_rel));
             ?>
             <div class="col-md-6 col-lg-4 item-showcase" data-pilar="<?= htmlspecialchars($pilar) ?>">
                 <article class="card-clean h-100 d-flex flex-column">
                     <div class="cover-box position-relative">
                         <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($item['judul_karya']) ?>">
-                        <span class="position-absolute top-0 start-0 m-3 badge text-bg-dark">
+                        <span class="position-absolute top-0 start-0 m-3 badge <?= $pilar === 'penelitian' ? 'text-bg-warning text-dark fw-bold' : 'text-bg-dark' ?>">
                             <?= htmlspecialchars(strtoupper($item['kategori_karya'] ?? $pilar)) ?>
                         </span>
                         <span class="position-absolute bottom-0 end-0 m-2 badge text-bg-warning">
@@ -305,25 +280,31 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     </div>
                     <div class="p-4 flex-grow-1 d-flex flex-column">
                         <h5 class="fw-bold mb-2"><?= htmlspecialchars($item['judul_karya']) ?></h5>
-                        <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars(mb_strimwidth($item['ringkasan_karya'], 0, 145, '...')) ?></p>
+                        <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars(mb_strimwidth($item['ringkasan_karya'], 0, 155, '...')) ?></p>
                         <div class="d-flex flex-wrap gap-1 mb-3">
                             <?php foreach ($daftar_bahasa as $bhs): ?>
                                 <span class="badge bg-body-tertiary text-body border badge-lang"><?= htmlspecialchars($bhs) ?></span>
                             <?php endforeach; ?>
                         </div>
-                        <div class="d-flex align-items-center gap-2 pt-3 border-top">
+                        <div class="d-flex align-items-center gap-1 pt-3 border-top">
                             <button type="button" class="btn btn-sm btn-warning fw-semibold flex-grow-1"
                                 data-bs-toggle="modal" data-bs-target="#modalDetailKarya"
                                 data-id="<?= $id ?>"
+                                data-pilar="<?= htmlspecialchars($pilar) ?>"
                                 data-judul="<?= htmlspecialchars($item['judul_karya']) ?>"
                                 data-kategori="<?= htmlspecialchars(($item['kategori_karya'] ?? $pilar) . ' • ' . $item['tahun_akademik']) ?>"
                                 data-ringkasan="<?= htmlspecialchars($item['ringkasan_karya']) ?>"
                                 data-stack="<?= htmlspecialchars($stack) ?>"
                                 data-demo="<?= htmlspecialchars($item['tautan_demo'] ?? '') ?>"
                                 data-github="<?= htmlspecialchars($item['tautan_github'] ?? '') ?>"
-                                data-dokumen="<?= !empty($item['berkas_dokumen']) ? 'babad-karya.php?unduh=' . $id : '' ?>">
+                                data-dokumen="<?= $ada_berkas ? 'babad-karya.php?unduh=' . $id : '' ?>">
                                 Detail &amp; Sitasi
                             </button>
+                            <?php if ($ada_berkas): ?>
+                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Naskah PDF">
+                                    <i class="bi bi-file-earmark-pdf-fill"></i>
+                                </a>
+                            <?php endif; ?>
                             <span class="small text-body-secondary px-1" title="Dilihat">
                                 <i class="bi bi-eye me-1"></i><span id="view-<?= $id ?>"><?= $dilihat ?></span>
                             </span>
@@ -369,9 +350,9 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </div>
             </div>
             <div class="modal-footer">
-                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-outline-primary d-none"><i class="bi bi-file-earmark-arrow-down me-1"></i>Unduh Berkas</a>
+                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Naskah PDF</a>
                 <a href="#" id="mBtnGithub" target="_blank" class="btn btn-outline-secondary d-none"><i class="bi bi-github me-1"></i>GitHub</a>
-                <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Tautan</a>
+                <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Sistem</a>
             </div>
         </div>
     </div>
@@ -400,7 +381,7 @@ btnTheme.addEventListener('click', () => terapkanTema(htmlEl.getAttribute('data-
 new Chart(document.getElementById('chartKompetensi'), {
     type: 'doughnut',
     data: {
-        labels: ['Pendidikan', 'Perkuliahan (Proyek)', 'Penelitian (Jurnal)', 'Pengabdian'],
+        labels: ['Pendidikan', 'Perkuliahan (Proyek)', 'Penelitian (Jurnal SINTA 1)', 'Pengabdian'],
         datasets: [{
             data: [<?= $hitung_pilar['pendidikan'] ?>, <?= $hitung_pilar['perkuliahan'] ?>, <?= $hitung_pilar['penelitian'] ?>, <?= $hitung_pilar['pengabdian'] ?>],
             backgroundColor: ['#198754', '#0d6efd', '#d97706', '#0dcaf0'],
@@ -444,13 +425,17 @@ const modalDetail = document.getElementById('modalDetailKarya');
 modalDetail.addEventListener('show.bs.modal', e => {
     const b = e.relatedTarget;
     const id = b.getAttribute('data-id');
+    const pilar = b.getAttribute('data-pilar');
     const judul = b.getAttribute('data-judul');
     const kat = b.getAttribute('data-kategori');
+    const tahun = kat.split('•').pop().trim();
     document.getElementById('mJudul').textContent = judul;
     document.getElementById('mKategori').textContent = kat;
     document.getElementById('mRingkasan').textContent = b.getAttribute('data-ringkasan');
     document.getElementById('mStack').textContent = b.getAttribute('data-stack');
-    document.getElementById('mSitasi').textContent = `Setiawan, R. A. P. (${kat.split('•').pop().trim()}). ${judul}. Portal Akademik Teknik Informatika Universitas Islam Madura.`;
+    document.getElementById('mSitasi').textContent = pilar === 'penelitian'
+        ? `Setiawan, R. A. P. (${tahun}). ${judul}. Program Studi Teknik Informatika, Fakultas Teknik, Universitas Islam Madura, Pamekasan.`
+        : `Setiawan, R. A. P. (${tahun}). ${judul}. Portal Akademik Teknik Informatika Universitas Islam Madura.`;
 
     const fd = new FormData();
     fd.append('id', id);

@@ -71,7 +71,7 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             nilai varchar(120) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        // Kalibrasi 1: Reset penghitung awal & rapikan 1 jurnal TA Dr. Hozairi
+        // Kalibrasi 1: Reset penghitung awal & rapikan pilar penelitian
         $cek1 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_data_murni_v1'")->fetchColumn();
         if (!$cek1) {
             $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_dilihat int(11) NOT NULL DEFAULT 0");
@@ -93,7 +93,7 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_data_murni_v1', '1')");
         }
 
-        // Kalibrasi 2: Selaraskan bahasa pemrograman tiap karya sesuai repositori GitHub adipranatasetiawan9
+        // Kalibrasi 2: Selaraskan bahasa pemrograman tiap karya sesuai repositori GitHub
         $cek2 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_stack_github_v2'")->fetchColumn();
         if (!$cek2) {
             $pemetaan_repo = [
@@ -122,11 +122,6 @@ function rapikan_skema_dan_data(PDO $pdo): void {
                     'stack'  => 'PHP 8, PDO, MariaDB (phpMyAdmin), Bootstrap 5.3.3',
                     'github' => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
                 ],
-                [
-                    'pola'   => '%Simple Additive Weighting%',
-                    'stack'  => 'PHP 8, MariaDB (phpMyAdmin), Python (PY), SAW & OBE',
-                    'github' => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
-                ],
             ];
 
             $stmt_stack = $pdo->prepare("UPDATE arsip_pusaka_karya SET teknologi_stack = ?, tautan_github = COALESCE(NULLIF(tautan_github, ''), ?) WHERE judul_karya LIKE ?");
@@ -134,17 +129,60 @@ function rapikan_skema_dan_data(PDO $pdo): void {
                 $stmt_stack->execute([$repo['stack'], $repo['github'], $repo['pola']]);
             }
 
-            // Perbarui kompetensi pada profil agar mencakup seluruh bahasa di GitHub
-            $kol_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
-            $riwayat_baru = "1. S1 Teknik Informatika (Angkatan 2023) — Universitas Islam Madura, Pamekasan\n2. Pengembangan Web Full-Stack — PHP 8 (PDO), MariaDB/phpMyAdmin, HTML, CSS, JavaScript, Bootstrap 5.3.3\n3. Pemrograman & Komputasi Data — Python (PY), Node.js, Pemetaan Spasial SIG & Blockchain\n4. Sistem Pendukung Keputusan (SPK) & Evaluasi OBE — Pemodelan Metode Simple Additive Weighting (SAW)";
-            if (in_array('riwayat_kompetensi', $kol_profil, true)) {
-                $pdo->prepare("UPDATE profil_akademik SET riwayat_kompetensi = ?")->execute([$riwayat_baru]);
-            }
-            if (in_array('daftar_riwayat', $kol_profil, true)) {
-                $pdo->prepare("UPDATE profil_akademik SET daftar_riwayat = ?")->execute([$riwayat_baru]);
+            $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_stack_github_v2', '1')");
+        }
+
+        // Kalibrasi 3: Perbarui kartu jurnal ilmiah SINTA 1 sesuai naskah final 29 halaman
+        $cek3 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_jurnal_sinta1_v3'")->fetchColumn();
+        if (!$cek3) {
+            $judul_jurnal = 'Rancang Bangun Aplikasi Contoh Tugas UAS pada Universitas Islam Madura';
+            $kategori_jurnal = 'Jurnal Ilmiah SINTA 1';
+            $ringkasan_jurnal = 'Naskah artikel ilmiah (29 halaman) pada Program Studi Teknik Informatika Universitas Islam Madura (bimbingan Dr. Hozairi, S.T., M.T.) yang merancang dan memverifikasi aplikasi web SIAKAD OBE-EWS berbasis PHP (PDO), MySQL/MariaDB, dan Bootstrap 5. Sistem mengeksekusi aturan penilaian kampus (presensi Sakit -2, Izin -3, Alpa -4; bobot 15% presensi, 15% tugas, 30% UTS, 40% UAS), pemetaan CPMK, peringatan dini tiga tingkat, evaluasi mata kuliah dengan Simple Additive Weighting (SAW), serta kontrol periode input nilai oleh BAAK.';
+            $stack_jurnal = 'PHP 8 (PDO), MariaDB (phpMyAdmin), Bootstrap 5, Chart.js, SAW & OBE';
+            $demo_jurnal = 'http://siakad-obe-uim.kesug.com';
+            $github_jurnal = 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir';
+            $berkas_jurnal = 'pusaka-dokumen/Jurnal_SIAKAD_OBE_EWS_UIM_ID.pdf';
+
+            $stmt_cek = $pdo->query("SELECT id_pusaka FROM arsip_pusaka_karya WHERE pilar_babad = 'penelitian' OR judul_karya LIKE '%Simple Additive Weighting%' ORDER BY id_pusaka ASC LIMIT 1");
+            $id_jurnal = $stmt_cek->fetchColumn();
+
+            if ($id_jurnal) {
+                $sql_upd = "UPDATE arsip_pusaka_karya
+                            SET pilar_babad = 'penelitian',
+                                kategori_karya = ?,
+                                tahun_akademik = '2026',
+                                judul_karya = ?,
+                                ringkasan_karya = ?,
+                                teknologi_stack = ?,
+                                berkas_dokumen = ?,
+                                tautan_demo = ?,
+                                tautan_github = ?
+                            WHERE id_pusaka = ?";
+                $pdo->prepare($sql_upd)->execute([
+                    $kategori_jurnal,
+                    $judul_jurnal,
+                    $ringkasan_jurnal,
+                    $stack_jurnal,
+                    $berkas_jurnal,
+                    $demo_jurnal,
+                    $github_jurnal,
+                    $id_jurnal
+                ]);
+            } else {
+                $sql_ins = "INSERT INTO arsip_pusaka_karya (pilar_babad, kategori_karya, tahun_akademik, judul_karya, ringkasan_karya, teknologi_stack, berkas_dokumen, tautan_demo, tautan_github, jumlah_dilihat, jumlah_unduh, jumlah_apresiasi)
+                            VALUES ('penelitian', ?, '2026', ?, ?, ?, ?, ?, ?, 0, 0, 0)";
+                $pdo->prepare($sql_ins)->execute([
+                    $kategori_jurnal,
+                    $judul_jurnal,
+                    $ringkasan_jurnal,
+                    $stack_jurnal,
+                    $berkas_jurnal,
+                    $demo_jurnal,
+                    $github_jurnal
+                ]);
             }
 
-            $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_stack_github_v2', '1')");
+            $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_jurnal_sinta1_v3', '1')");
         }
     } catch (Throwable $e) {
         // Lewati jika tabel belum siap
@@ -175,8 +213,8 @@ function tentukan_gambar_karya(array $item, string $base_dir): string {
 function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
     $j_low = strtolower($judul);
 
-    if (str_contains($j_low, 'saw') || str_contains($j_low, 'evaluasi capaian')) {
-        $bg1 = '#1e293b'; $bg2 = '#0f172a'; $aksen = '#f59e0b'; $label = 'DECISION MATRIX // SAW & OBE';
+    if ($pilar === 'penelitian' || str_contains($j_low, 'tugas uas') || str_contains($j_low, 'saw') || str_contains($j_low, 'evaluasi capaian')) {
+        $bg1 = '#1e293b'; $bg2 = '#0f172a'; $aksen = '#f59e0b'; $label = 'JURNAL SINTA 1 // SIAKAD OBE-EWS & SAW';
         $elemen = '<rect x="80" y="90" width="640" height="270" rx="16" fill="#0b1120" stroke="#334155" stroke-width="2"/>'
                 . '<rect x="130" y="230" width="55" height="90" rx="6" fill="#38bdf8"/>'
                 . '<rect x="215" y="185" width="55" height="135" rx="6" fill="#10b981"/>'

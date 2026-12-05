@@ -7,8 +7,8 @@ if (isset($_GET['unduh'])) {
     $id_unduh = (int)$_GET['unduh'];
     $stmt = $pdo->prepare("SELECT berkas_dokumen FROM arsip_pusaka_karya WHERE id_pusaka = ?");
     $stmt->execute([$id_unduh]);
-    $berkas = $stmt->fetchColumn();
-    if ($berkas && file_exists(__DIR__ . '/' . $berkas)) {
+    $berkas = (string)$stmt->fetchColumn();
+    if ($berkas !== '' && file_exists(__DIR__ . '/' . $berkas)) {
         $pdo->prepare("UPDATE arsip_pusaka_karya SET jumlah_unduh = jumlah_unduh + 1 WHERE id_pusaka = ?")->execute([$id_unduh]);
         header('Location: ' . $berkas);
         exit;
@@ -30,9 +30,9 @@ $tema_menu = [
         'banner_default' => buat_ilustrasi_karya(102, 'Server System 1448H', 'perkuliahan'),
     ],
     'penelitian' => [
-        'judul' => 'Penelitian & Publikasi Jurnal Ilmiah',
-        'sub'   => 'Publikasi artikel ilmiah Proposal Tugas Akhir (bimbingan Dr. Hozairi) mengenai penerapan metode Simple Additive Weighting (SAW) pada evaluasi OBE.',
-        'banner_default' => buat_ilustrasi_karya(103, 'SAW Evaluasi Capaian', 'penelitian'),
+        'judul' => 'Penelitian & Publikasi Jurnal Ilmiah SINTA 1',
+        'sub'   => 'Naskah artikel jurnal ilmiah (29 halaman) bimbingan Dr. Hozairi, S.T., M.T. mengenai rancang bangun SIAKAD OBE-EWS dan pemodelan SAW pada Universitas Islam Madura.',
+        'banner_default' => buat_ilustrasi_karya(103, 'Rancang Bangun Aplikasi Contoh Tugas UAS', 'penelitian'),
     ],
     'pengabdian' => [
         'judul' => 'Pengabdian Masyarakat & Inovasi Digital',
@@ -138,7 +138,7 @@ $daftar_karya = $stmt->fetchAll();
             <div class="col-md-8">
                 <div class="input-group">
                     <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
-                    <input type="text" id="inputCariKarya" class="form-control border-start-0" placeholder="Cari judul, bahasa (PHP, JavaScript, HTML, CSS, Python, MariaDB), atau tahun...">
+                    <input type="text" id="inputCariKarya" class="form-control border-start-0" placeholder="Cari judul, bahasa (PHP, JavaScript, HTML, CSS, MariaDB), atau tahun...">
                 </div>
             </div>
             <div class="col-md-4 text-md-end small text-body-secondary">
@@ -161,20 +161,22 @@ $daftar_karya = $stmt->fetchAll();
                 $stack = $k['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($k['jumlah_apresiasi'] ?? 0);
+                $berkas_rel = trim((string)($k['berkas_dokumen'] ?? ''));
+                $ada_berkas = ($berkas_rel !== '' && file_exists(__DIR__ . '/' . $berkas_rel));
             ?>
-            <div class="col-md-6 col-lg-4 item-karya" data-cari="<?= htmlspecialchars(strtolower($k['judul_karya'] . ' ' . $k['ringkasan_karya'] . ' ' . $k['tahun_akademik'] . ' ' . $stack)) ?>">
+            <div class="<?= $pilar_aktif === 'penelitian' ? 'col-lg-8 mx-auto' : 'col-md-6 col-lg-4' ?> item-karya" data-cari="<?= htmlspecialchars(strtolower($k['judul_karya'] . ' ' . $k['ringkasan_karya'] . ' ' . $k['tahun_akademik'] . ' ' . $stack)) ?>">
                 <article class="card-clean h-100 d-flex flex-column overflow-hidden">
-                    <div style="height:190px;position:relative;overflow:hidden;border-bottom:1px solid var(--bs-border-color);">
+                    <div style="height:210px;position:relative;overflow:hidden;border-bottom:1px solid var(--bs-border-color);">
                         <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($k['judul_karya']) ?>" class="w-100 h-100" style="object-fit:cover;">
-                        <span class="position-absolute top-0 start-0 m-3 badge text-bg-dark">
+                        <span class="position-absolute top-0 start-0 m-3 badge text-bg-warning text-dark fw-bold">
                             <?= htmlspecialchars($k['kategori_karya'] ?? ucfirst($pilar_aktif)) ?>
                         </span>
-                        <span class="position-absolute bottom-0 end-0 m-2 badge text-bg-warning">
+                        <span class="position-absolute bottom-0 end-0 m-2 badge text-bg-dark">
                             <?= htmlspecialchars($k['tahun_akademik']) ?>
                         </span>
                     </div>
                     <div class="p-4 flex-grow-1 d-flex flex-column">
-                        <h5 class="fw-bold mb-2"><?= htmlspecialchars($k['judul_karya']) ?></h5>
+                        <h4 class="h5 fw-bold mb-2"><?= htmlspecialchars($k['judul_karya']) ?></h4>
                         <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars($k['ringkasan_karya']) ?></p>
                         <div class="d-flex flex-wrap gap-1 mb-3">
                             <?php foreach ($daftar_bahasa as $bhs): ?>
@@ -183,14 +185,14 @@ $daftar_karya = $stmt->fetchAll();
                             <span class="badge bg-body-tertiary text-body-secondary border small">Unduhan: <?= (int)($k['jumlah_unduh'] ?? 0) ?></span>
                         </div>
                         <div class="d-flex flex-wrap gap-2 pt-3 border-top">
-                            <?php if (!empty($k['berkas_dokumen'])): ?>
+                            <?php if ($ada_berkas): ?>
                                 <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-warning fw-semibold flex-grow-1">
-                                    <i class="bi bi-file-earmark-arrow-down me-1"></i>Unduh
+                                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Unduh Naskah PDF (29 Hlm)
                                 </a>
                             <?php endif; ?>
                             <?php if (!empty($k['tautan_demo'])): ?>
                                 <a href="<?= htmlspecialchars($k['tautan_demo']) ?>" target="_blank" class="btn btn-sm btn-outline-primary flex-grow-1">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i>Buka
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Buka Sistem
                                 </a>
                             <?php endif; ?>
                             <button type="button" class="btn btn-sm btn-outline-danger px-2" onclick="kirimApresiasi(<?= $id ?>, this)">
@@ -198,7 +200,7 @@ $daftar_karya = $stmt->fetchAll();
                             </button>
                             <?php if (!empty($k['tautan_github'])): ?>
                                 <a href="<?= htmlspecialchars($k['tautan_github']) ?>" target="_blank" class="btn btn-sm btn-outline-secondary">
-                                    <i class="bi bi-github"></i>
+                                    <i class="bi bi-github me-1"></i>GitHub
                                 </a>
                             <?php endif; ?>
                         </div>
