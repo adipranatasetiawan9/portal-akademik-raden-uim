@@ -89,10 +89,16 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         .trah-ratio-box {
             position: relative;
             width: 100%;
-            padding-bottom: 68%;
+            padding-bottom: 66%;
             overflow: hidden;
             background-color: #0f172a;
             cursor: zoom-in;
+        }
+        .ultra-hd-render {
+            filter: url(#ultraHdSharpen) contrast(1.15) saturate(1.06);
+            image-rendering: -webkit-optimize-contrast;
+            backface-visibility: hidden;
+            transform: translateZ(0);
         }
         .trah-img-couple {
             position: absolute;
@@ -101,20 +107,30 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             height: 100%;
             object-fit: cover;
             object-position: center 18%;
-            filter: contrast(1.1) brightness(1.03);
         }
-        .trah-img-nisan-hd {
+        .trah-img-nisan-uhd {
             position: absolute;
-            width: 235%;
+            width: 245%;
             max-width: none;
             height: auto;
-            left: -54.5%;
-            top: -410%;
-            filter: contrast(1.18) brightness(1.04);
+            left: -58%;
+            top: -430%;
         }
     </style>
 </head>
 <body>
+
+<!-- Filter SVG Ultra HD Edge Sharpening -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+        <filter id="ultraHdSharpen" color-interpolation-filters="sRGB">
+            <feConvolveMatrix order="3" kernelMatrix="
+                 0    -0.55   0
+                -0.55  3.20  -0.55
+                 0    -0.55   0" preserveAlpha="true"/>
+        </filter>
+    </defs>
+</svg>
 
 <nav class="navbar navbar-expand-lg navbar-dark navbar-custom sticky-top py-2">
     <div class="container">
@@ -201,7 +217,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
 
 <main class="container py-5">
     <section class="card-clean p-4 p-lg-5 mb-5">
-        <div class="row g-4 align-items-center">
+        <div class="row g-4 align-items-start">
             <div class="col-md-4 col-lg-3 text-center">
                 <div class="p-2 border rounded-3 bg-body-tertiary mx-auto" style="max-width: 230px;">
                     <img src="<?= htmlspecialchars($foto_profil) ?>" alt="<?= htmlspecialchars($nama_lengkap) ?>" class="img-fluid rounded-2 w-100" style="aspect-ratio:3/4;object-fit:cover;">
@@ -217,6 +233,43 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     <?= htmlspecialchars($afiliasi) ?>
                 </p>
 
+                <!-- Galeri Foto Trah Keraton Kerajaan Tulungagung (Tepat di bawah tulisan TRAH) -->
+                <div class="row g-3 mb-3">
+                    <div class="col-12">
+                        <div class="trah-gallery-card d-flex flex-column">
+                            <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                                data-src="<?= htmlspecialchars($foto_eyang_berdua) ?>"
+                                data-caption="Eyang Kakung R. Soekarno & Eyang Ayu Putri R. Syafiatunniyah">
+                                <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah" class="trah-img-couple ultra-hd-render">
+                                <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark fw-bold">ULTRA HD</span>
+                                <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
+                                    <i class="bi bi-zoom-in me-1"></i>Perbesar
+                                </span>
+                            </div>
+                            <div class="p-2 text-center">
+                                <div class="fw-bold small">Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="trah-gallery-card d-flex flex-column">
+                            <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                                data-src="<?= htmlspecialchars($foto_kuburan_eyang) ?>"
+                                data-caption="Kuburan Eyang Kakung R. Soekarno — Lahir : 26 - 12 - 1924 • Wafat : 16 - 03 - 1981">
+                                <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno" class="trah-img-nisan-uhd ultra-hd-render">
+                                <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark fw-bold">ULTRA HD</span>
+                                <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
+                                    <i class="bi bi-zoom-in me-1"></i>Foto Utuh
+                                </span>
+                            </div>
+                            <div class="p-2 text-center">
+                                <div class="fw-bold small">Kuburan Eyang Kakung R. Soekarno</div>
+                                <div class="small text-warning-emphasis fw-semibold">Lahir : 26 - 12 - 1924 &bull; Wafat : 16 - 03 - 1981</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
                     <div class="fw-bold small text-uppercase mb-2">Profil Pendidikan &amp; Kompetensi Rekayasa:</div>
                     <ul class="list-unstyled small mb-0 d-grid gap-2">
@@ -231,53 +284,10 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 <p class="small text-body-secondary fst-italic mb-0">“<?= htmlspecialchars($biografi) ?>”</p>
             </div>
             <div class="col-lg-4">
-                <div class="p-4 rounded-3 bg-body-tertiary border h-100">
+                <div class="p-4 rounded-3 bg-body-tertiary border">
                     <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart me-2 text-warning"></i>Proporsi Arsip Karya</h6>
                     <div style="height: 220px;">
                         <canvas id="chartKompetensi"></canvas>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Galeri Foto Trah Keraton Kerajaan Tulungagung (Lebar Penuh & HD) -->
-        <div class="mt-4 pt-4 border-top">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <span class="badge text-bg-warning text-dark fw-bold px-3 py-2">
-                    <i class="bi bi-images me-1"></i>GALERI TRAH KERATON KERAJAAN TULUNGAGUNG
-                </span>
-                <span class="small text-body-secondary">Ketuk foto untuk memperbesar penuh</span>
-            </div>
-            <div class="row g-4">
-                <div class="col-12 col-md-6">
-                    <div class="trah-gallery-card h-100 d-flex flex-column">
-                        <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
-                            data-src="<?= htmlspecialchars($foto_eyang_berdua) ?>"
-                            data-caption="Eyang Kakung R. Soekarno & Eyang Ayu Putri R. Syafiatunniyah">
-                            <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah" class="trah-img-couple">
-                            <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
-                                <i class="bi bi-zoom-in me-1"></i>Perbesar
-                            </span>
-                        </div>
-                        <div class="p-3 text-center">
-                            <div class="fw-bold small">Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-12 col-md-6">
-                    <div class="trah-gallery-card h-100 d-flex flex-column">
-                        <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
-                            data-src="<?= htmlspecialchars($foto_kuburan_eyang) ?>"
-                            data-caption="Kuburan Eyang Kakung R. Soekarno — Lahir : 26 - 12 - 1924 • Wafat : 16 - 03 - 1981">
-                            <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno" class="trah-img-nisan-hd">
-                            <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
-                                <i class="bi bi-zoom-in me-1"></i>Foto Utuh
-                            </span>
-                        </div>
-                        <div class="p-3 text-center">
-                            <div class="fw-bold small">Kuburan Eyang Kakung R. Soekarno</div>
-                            <div class="small text-warning-emphasis fw-semibold">Lahir : 26 - 12 - 1924 &bull; Wafat : 16 - 03 - 1981</div>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -410,7 +420,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body text-center p-2">
-                <img src="" id="modalFotoTrahImg" alt="Dokumentasi Trah" class="img-fluid rounded-2" style="max-height: 75vh;">
+                <img src="" id="modalFotoTrahImg" alt="Dokumentasi Trah" class="img-fluid rounded-2 ultra-hd-render" style="max-height: 75vh;">
             </div>
             <div class="modal-footer border-secondary justify-content-between">
                 <a href="#" id="modalFotoTrahLink" target="_blank" class="btn btn-sm btn-warning fw-semibold">
