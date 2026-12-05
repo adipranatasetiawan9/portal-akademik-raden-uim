@@ -80,16 +80,10 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         }
         .cover-box img { width: 100%; height: 100%; object-fit: cover; }
         .badge-lang { font-size: 0.72rem; font-weight: 600; padding: 0.28em 0.6em; }
-        .trah-gallery-card {
-            border: 1px solid rgba(217, 119, 6, 0.55);
-            border-radius: 12px;
-            overflow: hidden;
-            background-color: var(--bs-tertiary-bg);
-        }
-        .trah-ratio-box {
+        .trah-frame {
             position: relative;
             width: 100%;
-            padding-bottom: 66%;
+            padding-bottom: 75%;
             overflow: hidden;
             background-color: #0f172a;
             cursor: zoom-in;
@@ -110,11 +104,11 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         }
         .trah-img-nisan-uhd {
             position: absolute;
-            width: 245%;
+            width: 275%;
             max-width: none;
             height: auto;
-            left: -58%;
-            top: -430%;
+            left: -71.5%;
+            top: -424%;
         }
     </style>
 </head>
@@ -233,39 +227,46 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     <?= htmlspecialchars($afiliasi) ?>
                 </p>
 
-                <!-- Galeri Foto Trah Keraton Kerajaan Tulungagung (Tepat di bawah tulisan TRAH) -->
-                <div class="row g-3 mb-3">
-                    <div class="col-12">
-                        <div class="trah-gallery-card d-flex flex-column">
-                            <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                <!-- Galeri Foto Trah (Diselaraskan dengan gaya kartu foto profil utama) -->
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="p-2 border rounded-3 bg-body-tertiary text-center h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="trah-frame rounded-2 mb-2" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                                    data-src="<?= htmlspecialchars($foto_eyang_berdua) ?>"
+                                    data-caption="Eyang Kakung R. Soekarno & Eyang Ayu Putri R. Syafiatunniyah">
+                                    <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah" class="trah-img-couple ultra-hd-render">
+                                </div>
+                                <div class="fw-semibold" style="font-size: 0.76rem; line-height: 1.35;">
+                                    Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 py-1" style="font-size: 0.72rem;"
+                                data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
                                 data-src="<?= htmlspecialchars($foto_eyang_berdua) ?>"
                                 data-caption="Eyang Kakung R. Soekarno & Eyang Ayu Putri R. Syafiatunniyah">
-                                <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah" class="trah-img-couple ultra-hd-render">
-                                <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark fw-bold">ULTRA HD</span>
-                                <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
-                                    <i class="bi bi-zoom-in me-1"></i>Perbesar
-                                </span>
-                            </div>
-                            <div class="p-2 text-center">
-                                <div class="fw-bold small">Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah</div>
-                            </div>
+                                <i class="bi bi-arrows-fullscreen me-1"></i>Resolusi Penuh
+                            </button>
                         </div>
                     </div>
-                    <div class="col-12">
-                        <div class="trah-gallery-card d-flex flex-column">
-                            <div class="trah-ratio-box" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                    <div class="col-6">
+                        <div class="p-2 border rounded-3 bg-body-tertiary text-center h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="trah-frame rounded-2 mb-2" data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
+                                    data-src="<?= htmlspecialchars($foto_kuburan_eyang) ?>"
+                                    data-caption="Kuburan Eyang Kakung R. Soekarno — Lahir : 26 - 12 - 1924 • Wafat : 16 - 03 - 1981">
+                                    <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno" class="trah-img-nisan-uhd ultra-hd-render">
+                                </div>
+                                <div class="fw-semibold" style="font-size: 0.76rem; line-height: 1.35;">
+                                    Kuburan Eyang Kakung R. Soekarno (1924–1981)
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 py-1" style="font-size: 0.72rem;"
+                                data-bs-toggle="modal" data-bs-target="#modalFotoTrah"
                                 data-src="<?= htmlspecialchars($foto_kuburan_eyang) ?>"
                                 data-caption="Kuburan Eyang Kakung R. Soekarno — Lahir : 26 - 12 - 1924 • Wafat : 16 - 03 - 1981">
-                                <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno" class="trah-img-nisan-uhd ultra-hd-render">
-                                <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark fw-bold">ULTRA HD</span>
-                                <span class="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-warning">
-                                    <i class="bi bi-zoom-in me-1"></i>Foto Utuh
-                                </span>
-                            </div>
-                            <div class="p-2 text-center">
-                                <div class="fw-bold small">Kuburan Eyang Kakung R. Soekarno</div>
-                                <div class="small text-warning-emphasis fw-semibold">Lahir : 26 - 12 - 1924 &bull; Wafat : 16 - 03 - 1981</div>
-                            </div>
+                                <i class="bi bi-arrows-fullscreen me-1"></i>Resolusi Penuh
+                            </button>
                         </div>
                     </div>
                 </div>
