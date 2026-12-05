@@ -28,7 +28,7 @@ $biografi = $profil_raw['biografi_singkat'] ?? $profil_raw['narasi_biografi'] ??
 $foto_profil = !empty($profil_raw['foto_profil']) ? $profil_raw['foto_profil'] : 'pusaka-media/profil_raden_1796082347.png';
 
 $foto_eyang_berdua = ambil_foto_trah($pdo, 'foto_eyang_berdua', 'eyang_kakung_eyang_ayu_putri', __DIR__, 'Eyang Kakung R. Soekarno & Eyang Ayu Putri R. Syafiatunniyah');
-$foto_kuburan_eyang = ambil_foto_trah($pdo, 'foto_kuburan_eyang', 'kuburan_eyang_kakung_r_soekarno', __DIR__, 'Pesarean Eyang Kakung R. Soekarno (1924 - 1981)');
+$foto_kuburan_eyang = ambil_foto_trah($pdo, 'foto_kuburan_eyang', 'kuburan_eyang_kakung_r_soekarno', __DIR__, 'Kuburan Eyang Kakung R. Soekarno');
 
 $karya_pilihan = $pdo->query("SELECT * FROM arsip_pusaka_karya ORDER BY id_pusaka ASC")->fetchAll();
 $hitung_pilar = ['pendidikan' => 0, 'perkuliahan' => 0, 'penelitian' => 0, 'pengabdian' => 0];
@@ -80,25 +80,17 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         }
         .cover-box img { width: 100%; height: 100%; object-fit: cover; }
         .badge-lang { font-size: 0.72rem; font-weight: 600; padding: 0.28em 0.6em; }
-        .trah-box {
-            background: linear-gradient(180deg, rgba(217, 119, 6, 0.07) 0%, rgba(15, 23, 42, 0.02) 100%);
+        .trah-gallery-card {
             border: 1px solid rgba(217, 119, 6, 0.45);
-            border-radius: 14px;
-        }
-        .heritage-frame {
-            height: 235px;
+            border-radius: 12px;
             overflow: hidden;
-            border-bottom: 1px solid rgba(217, 119, 6, 0.35);
-            background-color: #0f172a;
+            background-color: var(--bs-tertiary-bg);
         }
-        .heritage-frame img {
+        .trah-gallery-img {
+            height: 210px;
             width: 100%;
-            height: 100%;
             object-fit: cover;
-            transition: transform 0.3s ease;
-        }
-        .heritage-card:hover .heritage-frame img {
-            transform: scale(1.03);
+            object-position: center top;
         }
     </style>
 </head>
@@ -199,25 +191,34 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </a>
             </div>
             <div class="col-md-8 col-lg-5">
-                <span class="badge text-bg-warning mb-2">IDENTITAS AKADEMIK &amp; MARWAH LELUHUR</span>
+                <span class="badge text-bg-warning mb-2">IDENTITAS AKADEMIK</span>
                 <h2 class="h3 fw-bold mb-2"><?= htmlspecialchars($nama_lengkap) ?></h2>
                 <p class="text-warning-emphasis fw-bold small mb-3 text-wrap">
                     <?= htmlspecialchars($afiliasi) ?>
                 </p>
 
-                <!-- Penguatan Identitas & Silsilah Trah Keraton Kerajaan Tulungagung -->
-                <div class="p-3 rounded-3 trah-box mb-3">
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span class="badge text-bg-dark text-warning border border-warning">
-                            <i class="bi bi-award-fill me-1"></i>TRAH KERATON KERAJAAN TULUNGAGUNG
-                        </span>
+                <!-- Galeri Foto Trah Keraton Kerajaan Tulungagung -->
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="trah-gallery-card h-100 d-flex flex-column">
+                            <a href="<?= htmlspecialchars($foto_eyang_berdua) ?>" target="_blank" title="Klik untuk memperbesar">
+                                <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah" class="trah-gallery-img">
+                            </a>
+                            <div class="p-2 text-center small fw-semibold">
+                                Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah
+                            </div>
+                        </div>
                     </div>
-                    <p class="small mb-2">
-                        <strong>Garis Nasab &amp; Leluhur:</strong> Putra dari <strong>R. Agus Supriadi</strong> dan cucu dari <strong>R. Muttammimah (Mami)</strong>, keturunan langsung dari <strong>Eyang Kakung R. Soekarno</strong> (Lahir: 26 Desember 1924 — Wafat: 16 Maret 1981) dan <strong>Eyang Ayu Putri R. Syafiatunniyah</strong> dari Keraton Kerajaan Tulungagung.
-                    </p>
-                    <p class="small text-body-secondary mb-0">
-                        <em>Catatan Historis:</em> Eyang Kakung <strong>R. Soekarno</strong> merupakan trah keluarga besar Keraton Kerajaan Tulungagung (berbeda dengan tokoh proklamator Ir. Soekarno), yang nilai keilmuan dan marwah keluarganya terus dijaga hingga di Pamekasan, Madura.
-                    </p>
+                    <div class="col-6">
+                        <div class="trah-gallery-card h-100 d-flex flex-column">
+                            <a href="<?= htmlspecialchars($foto_kuburan_eyang) ?>" target="_blank" title="Klik untuk memperbesar">
+                                <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno" class="trah-gallery-img" style="object-position:center;">
+                            </a>
+                            <div class="p-2 text-center small fw-semibold">
+                                Kuburan Eyang Kakung R. Soekarno (1924–1981)
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="p-3 rounded-3 bg-body-tertiary border mb-3">
@@ -238,67 +239,6 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                     <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart me-2 text-warning"></i>Proporsi Arsip Karya</h6>
                     <div style="height: 220px;">
                         <canvas id="chartKompetensi"></canvas>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Galeri Dokumentasi Leluhur Trah Keraton Kerajaan Tulungagung -->
-        <div class="mt-4 pt-4 border-top">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <span class="badge text-bg-warning text-dark fw-bold mb-1">ARSIP VISUAL LELUHUR</span>
-                    <h3 class="h5 fw-bold mb-0">Dokumentasi Trah Keraton Kerajaan Tulungagung</h3>
-                </div>
-                <span class="small text-body-secondary">Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah</span>
-            </div>
-
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="trah-box heritage-card h-100 overflow-hidden d-flex flex-column">
-                        <div class="heritage-frame position-relative">
-                            <img src="<?= htmlspecialchars($foto_eyang_berdua) ?>" alt="Eyang Kakung R. Soekarno dan Eyang Ayu Putri R. Syafiatunniyah">
-                            <span class="position-absolute top-0 start-0 m-3 badge text-bg-dark text-warning border border-warning">
-                                POTRET LELUHUR
-                            </span>
-                        </div>
-                        <div class="p-3 p-lg-4 flex-grow-1 d-flex flex-column justify-content-between">
-                            <div>
-                                <h5 class="h6 fw-bold mb-1">Eyang Kakung R. Soekarno &amp; Eyang Ayu Putri R. Syafiatunniyah</h5>
-                                <p class="small text-body-secondary mb-3">
-                                    Dokumentasi potret leluhur trah Keraton Kerajaan Tulungagung, orang tua dari R. Muttammimah (Mami) serta buyut dari Mas Raden Adi Pranata Setiawan.
-                                </p>
-                            </div>
-                            <div>
-                                <a href="<?= htmlspecialchars($foto_eyang_berdua) ?>" target="_blank" class="btn btn-sm btn-outline-warning fw-semibold">
-                                    <i class="bi bi-zoom-in me-1"></i>Lihat Foto Potret Penuh
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-6">
-                    <div class="trah-box heritage-card h-100 overflow-hidden d-flex flex-column">
-                        <div class="heritage-frame position-relative">
-                            <img src="<?= htmlspecialchars($foto_kuburan_eyang) ?>" alt="Kuburan Eyang Kakung R. Soekarno">
-                            <span class="position-absolute top-0 start-0 m-3 badge text-bg-dark text-warning border border-warning">
-                                PESAREAN LELUHUR
-                            </span>
-                        </div>
-                        <div class="p-3 p-lg-4 flex-grow-1 d-flex flex-column justify-content-between">
-                            <div>
-                                <h5 class="h6 fw-bold mb-1">Pesarean / Makam Eyang Kakung R. Soekarno</h5>
-                                <p class="small text-body-secondary mb-3">
-                                    Prasasti nisan bertuliskan <strong>R. SOEKARNO</strong> (Lahir: 26-12-1924 • Wafat: 16-03-1981) sebagai bukti historis trah Keraton Kerajaan Tulungagung.
-                                </p>
-                            </div>
-                            <div>
-                                <a href="<?= htmlspecialchars($foto_kuburan_eyang) ?>" target="_blank" class="btn btn-sm btn-outline-warning fw-semibold">
-                                    <i class="bi bi-zoom-in me-1"></i>Lihat Foto Pesarean Penuh
-                                </a>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
