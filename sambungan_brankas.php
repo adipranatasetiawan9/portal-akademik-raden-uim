@@ -68,10 +68,9 @@ function rapikan_skema_dan_data(PDO $pdo): void {
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS pengaturan_sistem (
             kunci varchar(60) PRIMARY KEY,
-            nilai varchar(120) NOT NULL
+            nilai varchar(255) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        // Kalibrasi 1: Reset penghitung awal & rapikan pilar penelitian
         $cek1 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_data_murni_v1'")->fetchColumn();
         if (!$cek1) {
             $pdo->exec("ALTER TABLE arsip_pusaka_karya MODIFY jumlah_dilihat int(11) NOT NULL DEFAULT 0");
@@ -83,7 +82,7 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             $pdo->exec("UPDATE arsip_pusaka_karya SET pilar_babad = 'penelitian' WHERE kategori_karya LIKE '%Jurnal%' OR judul_karya LIKE '%Evaluasi Capaian OBE%'");
 
             $kol_profil = $pdo->query("SHOW COLUMNS FROM profil_akademik")->fetchAll(PDO::FETCH_COLUMN);
-            $afiliasi_lengkap = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung';
+            $afiliasi_lengkap = 'Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | TRAH Keraton Kerajaan Tulungagung';
             if (in_array('afiliasi', $kol_profil, true)) {
                 $pdo->prepare("UPDATE profil_akademik SET afiliasi = ?")->execute([$afiliasi_lengkap]);
             }
@@ -93,7 +92,6 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_data_murni_v1', '1')");
         }
 
-        // Kalibrasi 2: Selaraskan bahasa pemrograman tiap karya sesuai repositori GitHub
         $cek2 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_stack_github_v2'")->fetchColumn();
         if (!$cek2) {
             $pemetaan_repo = [
@@ -132,7 +130,6 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_stack_github_v2', '1')");
         }
 
-        // Kalibrasi 3: Perbarui kartu jurnal ilmiah SINTA 1 sesuai naskah final 29 halaman
         $cek3 = $pdo->query("SELECT nilai FROM pengaturan_sistem WHERE kunci = 'kalibrasi_jurnal_sinta1_v3'")->fetchColumn();
         if (!$cek3) {
             $judul_jurnal = 'Rancang Bangun Aplikasi Contoh Tugas UAS pada Universitas Islam Madura';
@@ -185,7 +182,6 @@ function rapikan_skema_dan_data(PDO $pdo): void {
             $pdo->exec("INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('kalibrasi_jurnal_sinta1_v3', '1')");
         }
     } catch (Throwable $e) {
-        // Lewati jika tabel belum siap
     }
 }
 
@@ -195,6 +191,36 @@ function catat_log_kendali(PDO $pdo, string $aksi): void {
         $pdo->prepare("INSERT INTO log_aktivitas_kendali (aksi_judul, alamat_ip) VALUES (?, ?)")->execute([$aksi, $ip]);
     } catch (Throwable $e) {
     }
+}
+
+function ambil_foto_trah(PDO $pdo, string $kunci_db, string $prefix_file, string $base_dir, string $judul_fallback): string {
+    try {
+        $stmt = $pdo->prepare("SELECT nilai FROM pengaturan_sistem WHERE kunci = ?");
+        $stmt->execute([$kunci_db]);
+        $val = trim((string)$stmt->fetchColumn());
+        if ($val !== '' && file_exists($base_dir . '/' . ltrim($val, '/'))) {
+            return $val;
+        }
+    } catch (Throwable $e) {
+    }
+
+    foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
+        $rel = "pusaka-media/{$prefix_file}.{$ext}";
+        if (file_exists($base_dir . '/' . $rel)) {
+            return $rel;
+        }
+    }
+
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">'
+         . '<defs><linearGradient id="gTrah" x1="0%" y1="0%" x2="100%" y2="100%">'
+         . '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs>'
+         . '<rect width="800" height="520" fill="url(#gTrah)"/>'
+         . '<rect x="36" y="36" width="728" height="448" rx="18" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="10 6"/>'
+         . '<text x="400" y="235" fill="#fbbf24" font-family="serif" font-size="22" font-weight="bold" text-anchor="middle">TRAH KERATON KERAJAAN TULUNGAGUNG</text>'
+         . '<text x="400" y="275" fill="#e2e8f0" font-family="sans-serif" font-size="16" text-anchor="middle">' . htmlspecialchars($judul_fallback) . '</text>'
+         . '<text x="400" y="315" fill="#94a3b8" font-family="sans-serif" font-size="13" text-anchor="middle">Unggah foto melalui menu Kendali &gt; Tab Profil</text>'
+         . '</svg>';
+    return 'data:image/svg+xml;base64,' . base64_encode($svg);
 }
 
 function tentukan_gambar_karya(array $item, string $base_dir): string {

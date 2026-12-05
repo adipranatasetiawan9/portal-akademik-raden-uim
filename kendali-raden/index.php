@@ -36,7 +36,7 @@ if ($sudah_masuk && isset($_GET['ekspor_sql'])) {
     header('Content-Type: application/sql; charset=utf-8');
     header('Content-Disposition: attachment; filename="cadangan_raden_uim_' . date('Ymd_His') . '.sql"');
     $out = "-- Cadangan Basis Data R. ADI PRANATA SETIAWAN\n-- Waktu: " . date('Y-m-d H:i:s') . "\n\n";
-    foreach (['arsip_pusaka_karya', 'profil_akademik', 'pengaturan_visual_menu'] as $tbl) {
+    foreach (['arsip_pusaka_karya', 'profil_akademik', 'pengaturan_visual_menu', 'pengaturan_sistem'] as $tbl) {
         try {
             $rows = $pdo->query("SELECT * FROM `{$tbl}`")->fetchAll();
             $out .= "-- Tabel: {$tbl} (" . count($rows) . " baris)\n";
@@ -212,9 +212,32 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (!empty($set_parts)) {
                 $pdo->prepare("UPDATE profil_akademik SET " . implode(', ', $set_parts))->execute($params);
-                catat_log_kendali($pdo, 'Memperbarui profil akademik');
-                $pesan_status = 'Profil akademik berhasil diperbarui.';
             }
+
+            if (!empty($_FILES['foto_eyang_berdua_baru']['name']) && $_FILES['foto_eyang_berdua_baru']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['foto_eyang_berdua_baru']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'eyang_kakung_eyang_ayu_putri.' . $ext;
+                    if (move_uploaded_file($_FILES['foto_eyang_berdua_baru']['tmp_name'], $dir_media . $nama_baru)) {
+                        $pdo->prepare("REPLACE INTO pengaturan_sistem (kunci, nilai) VALUES ('foto_eyang_berdua', ?)")
+                            ->execute(['pusaka-media/' . $nama_baru]);
+                    }
+                }
+            }
+
+            if (!empty($_FILES['foto_kuburan_eyang_baru']['name']) && $_FILES['foto_kuburan_eyang_baru']['error'] === UPLOAD_ERR_OK) {
+                $ext = strtolower(pathinfo($_FILES['foto_kuburan_eyang_baru']['name'], PATHINFO_EXTENSION));
+                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                    $nama_baru = 'kuburan_eyang_kakung_r_soekarno.' . $ext;
+                    if (move_uploaded_file($_FILES['foto_kuburan_eyang_baru']['tmp_name'], $dir_media . $nama_baru)) {
+                        $pdo->prepare("REPLACE INTO pengaturan_sistem (kunci, nilai) VALUES ('foto_kuburan_eyang', ?)")
+                            ->execute(['pusaka-media/' . $nama_baru]);
+                    }
+                }
+            }
+
+            catat_log_kendali($pdo, 'Memperbarui profil & dokumentasi trah leluhur');
+            $pesan_status = 'Profil akademik dan dokumentasi Trah Keraton Kerajaan Tulungagung berhasil diperbarui.';
         }
     }
 }
@@ -338,7 +361,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tabUnggah" type="button">Unggah Karya</button></li>
             <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabKelola" type="button">Kelola Arsip (<?= count($semua_karya) ?>)</button></li>
             <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabBanner" type="button">Banner Menu</button></li>
-            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabProfil" type="button">Profil</button></li>
+            <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabProfil" type="button">Profil &amp; Trah Leluhur</button></li>
             <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabLog" type="button">Log Aktivitas</button></li>
         </ul>
 
@@ -503,7 +526,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="tab-pane fade" id="tabProfil">
                 <div class="card-clean p-4">
-                    <h5 class="fw-bold mb-3">Perbarui Profil &amp; Riwayat Pendidikan</h5>
+                    <h5 class="fw-bold mb-3">Perbarui Profil &amp; Dokumentasi Trah Keraton Kerajaan Tulungagung</h5>
                     <form method="POST" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_raden'] ?>">
                         <div class="row g-3">
@@ -515,9 +538,17 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <label class="form-label small fw-semibold">Unggah Foto Profil Terbaru</label>
                                 <input type="file" name="foto_profil_baru" accept="image/*" class="form-control">
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Foto Eyang Kakung &amp; Eyang Ayu Putri</label>
+                                <input type="file" name="foto_eyang_berdua_baru" accept="image/*" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Foto Kuburan Eyang Kakung R. Soekarno</label>
+                                <input type="file" name="foto_kuburan_eyang_baru" accept="image/*" class="form-control">
+                            </div>
                             <div class="col-12">
                                 <label class="form-label small fw-semibold">Status Akademik &amp; Trah</label>
-                                <input type="text" name="afiliasi" class="form-control" value="Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | Trah Keraton Kerajaan Tulungagung">
+                                <input type="text" name="afiliasi" class="form-control" value="Mahasiswa Program Studi Teknik Informatika — Universitas Islam Madura (UIM) | TRAH Keraton Kerajaan Tulungagung">
                             </div>
                             <div class="col-12">
                                 <label class="form-label small fw-semibold">Kutipan Utama</label>
@@ -532,7 +563,7 @@ if ($sudah_masuk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <textarea name="biografi_singkat" rows="3" class="form-control"><?= htmlspecialchars($profil_raw['biografi_singkat'] ?? $profil_raw['narasi_biografi'] ?? '') ?></textarea>
                             </div>
                             <div class="col-12">
-                                <button type="submit" name="simpan_profil" class="btn btn-warning fw-semibold px-4">Simpan Profil</button>
+                                <button type="submit" name="simpan_profil" class="btn btn-warning fw-semibold px-4">Simpan Profil &amp; Foto Trah</button>
                             </div>
                         </div>
                     </form>
