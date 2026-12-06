@@ -225,13 +225,13 @@ function ambil_foto_trah(PDO $pdo, string $kunci_db, string $prefix_file, string
 
 function tentukan_gambar_karya(array $item, string $base_dir): string {
     $judul = (string)($item['judul_karya'] ?? '');
-    $v = '?v=20261206b';
+    $v = '?v=20261206e';
     $map = [
-        'SIAKAD Capaian OBE' => 'pusaka-media/hd_siakad_obe.jpg',
-        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/hd_jurnal_sinta1.jpg',
-        'BRImo' => 'pusaka-media/hd_sentimen_brimo.jpg',
-        'Portal Dukungan Publik' => 'pusaka-media/hd_portal_web.jpg',
-        'Proposal Tugas Akhir' => 'pusaka-media/hd_proposal_ta.jpg',
+        'SIAKAD Capaian OBE' => 'pusaka-media/hd_siakad_obe.png',
+        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/hd_jurnal_sinta1.png',
+        'BRImo' => 'pusaka-media/hd_sentimen_brimo.png',
+        'Portal Dukungan Publik' => 'pusaka-media/hd_portal_web.png',
+        'Proposal Tugas Akhir' => 'pusaka-media/hd_proposal_ta.png',
     ];
     foreach ($map as $kata => $file) {
         if (stripos($judul, $kata) !== false && file_exists($base_dir . '/' . $file)) {
@@ -239,10 +239,7 @@ function tentukan_gambar_karya(array $item, string $base_dir): string {
         }
     }
     $g = trim((string)($item['gambar_karya'] ?? ''));
-    if ($g !== '' && file_exists($base_dir . '/' . $g)) {
-        return $g . $v;
-    }
-    return 'pusaka-media/hd_siakad_obe.jpg' . $v;
+    return ($g !== '' && file_exists($base_dir . '/' . $g)) ? $g . $v : 'pusaka-media/hd_siakad_obe.png' . $v;
 }
 
 function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
