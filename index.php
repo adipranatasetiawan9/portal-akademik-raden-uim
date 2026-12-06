@@ -3,78 +3,133 @@ declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
 
-// Sinkronisasi otomatis proyek BRImo (gambar screenshot rill + dokumen PDF) & genapkan 8 karya
+// Sinkronisasi otomatis:
+// 1. Pembaruan PDF Naskah Artikel Ilmiah (27 halaman) & sampul rill BRImo
+// 2. Penambahan Proposal Tugas Akhir Bab I-IV (Dr. Hozairi) sehingga total karya menjadi 9
 try {
     $kolom_ada = [];
     foreach ($pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya") as $col) {
         $kolom_ada[] = $col['Field'];
     }
 
+    // A. Pastikan gambar rill BRImo & PDF Blueprint BRImo tetap sinkron
     $gambar_brimo = file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')
         ? 'pusaka-media/sampul_sentimen_brimo.png'
         : (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.jpg') ? 'pusaka-media/sampul_sentimen_brimo.jpg' : '');
-
     $berkas_brimo = file_exists(__DIR__ . '/pusaka-media/laporan_blueprint_sentimen_brimo.pdf')
         ? 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'
         : '';
 
     $cek_brimo = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_github = ? OR judul_karya LIKE ? LIMIT 1");
     $cek_brimo->execute(['https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-', '%BRImo%']);
-    $id_brimo = $cek_brimo->fetchColumn();
-
-    if ($id_brimo) {
-        $upd_fields = [];
-        $upd_vals = [];
+    if ($id_brimo = $cek_brimo->fetchColumn()) {
+        $upd_b = [];
+        $val_b = [];
         if ($gambar_brimo !== '') {
             foreach ($kolom_ada as $k_col) {
                 if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                    $upd_fields[] = "{$k_col} = ?";
-                    $upd_vals[] = $gambar_brimo;
+                    $upd_b[] = "{$k_col} = ?";
+                    $val_b[] = $gambar_brimo;
                 }
             }
         }
         if ($berkas_brimo !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
-            $upd_fields[] = "berkas_dokumen = ?";
-            $upd_vals[] = $berkas_brimo;
+            $upd_b[] = "berkas_dokumen = ?";
+            $val_b[] = $berkas_brimo;
         }
-        if ($upd_fields) {
-            $upd_vals[] = $id_brimo;
-            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_fields) . " WHERE id_pusaka = ?")->execute($upd_vals);
+        if ($upd_b) {
+            $val_b[] = $id_brimo;
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_b) . " WHERE id_pusaka = ?")->execute($val_b);
         }
     }
 
-    // Genapkan total karya menjadi 8 bila masih 7
-    $jml_sekarang = (int)$pdo->query("SELECT COUNT(*) FROM arsip_pusaka_karya")->fetchColumn();
-    if ($jml_sekarang === 7) {
-        $cek_k8 = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_demo LIKE ? OR judul_karya LIKE ? LIMIT 1");
-        $cek_k8->execute(['%support-masradenadi.vercel.app%', '%Portal Dukungan Publik%']);
-        if (!$cek_k8->fetchColumn()) {
-            $karya_8 = [
-                'pilar_babad'      => 'perkuliahan',
-                'kategori_karya'   => 'Proyek Web & Deployment',
-                'judul_karya'      => 'Portal Dukungan Publik & Apresiasi Karya Digital',
-                'ringkasan_karya'  => 'Aplikasi web responsif berbasis Bootstrap 5 dengan antarmuka glassmorphism dan integrasi pembayaran QRIS mandiri untuk dukungan pengembangan riset dan perangkat lunak mahasiswa Teknik Informatika UIM, di-deploy ke jaringan produksi Vercel.',
-                'teknologi_stack'  => 'HTML5, CSS3, Bootstrap 5.3.3, JavaScript, Vercel CLI',
-                'tahun_akademik'   => '2026',
-                'tautan_demo'      => 'https://support-masradenadi.vercel.app',
-                'tautan_github'    => 'https://github.com/adipranatasetiawan9',
-                'berkas_dokumen'   => '',
-                'jumlah_apresiasi' => 2,
-                'jumlah_dilihat'   => 3,
-                'jumlah_unduh'     => 0,
-            ];
-            $ins_cols = [];
-            $ins_vals = [];
-            foreach ($karya_8 as $k => $v) {
-                if (in_array($k, $kolom_ada, true)) {
-                    $ins_cols[] = $k;
-                    $ins_vals[] = $v;
+    // B. Perbarui PDF Naskah Artikel Ilmiah SIAKAD OBE-EWS (27 halaman, Dr. Hozairi)
+    $berkas_artikel = file_exists(__DIR__ . '/pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf')
+        ? 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'
+        : '';
+    $cek_artikel = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE judul_karya LIKE ? AND pilar_babad = 'penelitian' LIMIT 1");
+    $cek_artikel->execute(['%Rancang Bangun Aplikasi Contoh Tugas UAS%']);
+    if ($id_artikel = $cek_artikel->fetchColumn()) {
+        $upd_a = [
+            "ringkasan_karya = ?",
+            "teknologi_stack = ?"
+        ];
+        $val_a = [
+            "Naskah artikel ilmiah (27 halaman) Tugas UAS Mata Kuliah Seminar Tugas Akhir pada Program Studi Teknik Informatika Universitas Islam Madura (bimbingan Dr. Hozairi, S.T., M.T.) yang merancang SIAKAD OBE-EWS berbasis PHP 8 PDO, MariaDB, SAW, Early Warning System, dan pemetaan literatur PRISMA 2020.",
+            "PHP 8 (PDO), MariaDB (phpMyAdmin), Bootstrap 5, Chart.js, SAW & OBE, PRISMA 2020"
+        ];
+        if ($berkas_artikel !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
+            $upd_a[] = "berkas_dokumen = ?";
+            $val_a[] = $berkas_artikel;
+        }
+        $val_a[] = $id_artikel;
+        $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_a) . " WHERE id_pusaka = ?")->execute($val_a);
+    }
+
+    // C. Tambahkan Karya ke-9: Proposal Tugas Akhir Bab I-IV (Calon Pembimbing Dr. Hozairi, S.T., M.T.)
+    $berkas_proposal = file_exists(__DIR__ . '/pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf')
+        ? 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'
+        : '';
+    $sampul_proposal = file_exists(__DIR__ . '/pusaka-media/sampul_proposal_ta_uim.png')
+        ? 'pusaka-media/sampul_proposal_ta_uim.png'
+        : '';
+
+    $cek_prop = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE judul_karya LIKE ? LIMIT 1");
+    $cek_prop->execute(['%Proposal Tugas Akhir%Early Warning System%']);
+    $id_prop = $cek_prop->fetchColumn();
+
+    if ($id_prop) {
+        $upd_p = [];
+        $val_p = [];
+        if ($berkas_proposal !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
+            $upd_p[] = "berkas_dokumen = ?";
+            $val_p[] = $berkas_proposal;
+        }
+        if ($sampul_proposal !== '') {
+            foreach ($kolom_ada as $k_col) {
+                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                    $upd_p[] = "{$k_col} = ?";
+                    $val_p[] = $sampul_proposal;
                 }
             }
-            if ($ins_cols) {
-                $ph = implode(', ', array_fill(0, count($ins_cols), '?'));
-                $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $ins_cols) . ") VALUES ({$ph})")->execute($ins_vals);
+        }
+        if ($upd_p) {
+            $val_p[] = $id_prop;
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_p) . " WHERE id_pusaka = ?")->execute($val_p);
+        }
+    } else {
+        $data_prop = [
+            'pilar_babad'      => 'penelitian',
+            'kategori_karya'   => 'Proposal Tugas Akhir',
+            'judul_karya'      => 'Proposal Tugas Akhir: Rancang Bangun Sistem Informasi Akademik Berbasis OBE dengan Early Warning System dan Prediksi Capaian Mahasiswa pada UIM',
+            'ringkasan_karya'  => 'Naskah Proposal Tugas Akhir Bab I–IV (10 halaman, calon pembimbing Dr. Hozairi, S.T., M.T., NIDN. 0723038102) pada Program Studi Teknik Informatika Universitas Islam Madura yang mengintegrasikan SIAKAD OBE-EWS dengan pemodelan prediktif Random Forest, Logistic Regression, dan SMOTE untuk menangani ketidakseimbangan data nilai mahasiswa.',
+            'teknologi_stack'  => 'PHP 8 (PDO), MariaDB, Bootstrap 5, Python, Random Forest, Logistic Regression, SMOTE, SAW',
+            'tahun_akademik'   => '2026',
+            'tautan_demo'      => 'http://siakad-obe-uim.kesug.com',
+            'tautan_github'    => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
+            'berkas_dokumen'   => $berkas_proposal,
+            'jumlah_apresiasi' => 2,
+            'jumlah_dilihat'   => 4,
+            'jumlah_unduh'     => 0,
+        ];
+        if ($sampul_proposal !== '') {
+            foreach ($kolom_ada as $k_col) {
+                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                    $data_prop[$k_col] = $sampul_proposal;
+                }
             }
+        }
+        $ins_cols = [];
+        $ins_vals = [];
+        foreach ($data_prop as $k => $v) {
+            if (in_array($k, $kolom_ada, true)) {
+                $ins_cols[] = $k;
+                $ins_vals[] = $v;
+            }
+        }
+        if ($ins_cols) {
+            $ph = implode(', ', array_fill(0, count($ins_cols), '?'));
+            $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $ins_cols) . ") VALUES ({$ph})")->execute($ins_vals);
         }
     }
 } catch (Throwable $e) {
@@ -243,7 +298,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <a href="babad-karya.php?pilar=penelitian" class="btn btn-warning fw-semibold px-4">
-                        <i class="bi bi-journal-richtext me-2"></i>Baca Jurnal SINTA 1
+                        <i class="bi bi-journal-richtext me-2"></i>Baca Jurnal &amp; Proposal TA
                     </a>
                     <a href="https://github.com/adipranatasetiawan9" target="_blank" rel="noopener" class="btn btn-outline-light px-4">
                         <i class="bi bi-github me-2"></i>GitHub @adipranatasetiawan9
@@ -263,7 +318,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                         <div class="col-6">
                             <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
                                 <div class="fs-3 fw-bold text-warning"><?= $hitung_pilar['penelitian'] ?></div>
-                                <div class="small text-light opacity-75">Jurnal SINTA 1</div>
+                                <div class="small text-light opacity-75">Riset &amp; Proposal</div>
                             </div>
                         </div>
                         <div class="col-6">
@@ -380,7 +435,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             $daftar_pilar = [
                 ['kode' => 'pendidikan',  'nama' => 'Pendidikan',  'ikon' => 'bi-mortarboard', 'desk' => 'Kurikulum Teknik Informatika UIM, capaian pembelajaran, & kompetensi inti.'],
                 ['kode' => 'perkuliahan', 'nama' => 'Perkuliahan', 'ikon' => 'bi-code-square',  'desk' => 'Proyek aplikasi web PHP PDO & MariaDB/phpMyAdmin, HTML, CSS, JavaScript, SIG, & Blockchain.'],
-                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Naskah artikel jurnal ilmiah SINTA 1 (bimbingan Dr. Hozairi) mengenai SIAKAD OBE-EWS & SAW.'],
+                ['kode' => 'penelitian',  'nama' => 'Penelitian',  'ikon' => 'bi-journal-text', 'desk' => 'Naskah artikel ilmiah & Proposal Tugas Akhir (bimbingan Dr. Hozairi) mengenai SIAKAD OBE-EWS, SAW, & prediksi capaian.'],
                 ['kode' => 'pengabdian',  'nama' => 'Pengabdian',  'ikon' => 'bi-people',       'desk' => 'Implementasi sistem informasi tepat guna dan digitalisasi layanan masyarakat.'],
             ];
             foreach ($daftar_pilar as $p):
@@ -407,13 +462,13 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     <section>
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
-                <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak &amp; Jurnal SINTA 1</h3>
-                <p class="small text-body-secondary mb-0">Seluruh karya terhubung dengan repositori GitHub dan naskah publikasi ilmiah.</p>
+                <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak, Jurnal &amp; Proposal TA</h3>
+                <p class="small text-body-secondary mb-0">Seluruh karya terhubung dengan repositori GitHub dan dokumen PDF resmi.</p>
             </div>
             <div class="btn-group btn-group-sm" role="group" id="filterPilarBeranda">
                 <button type="button" class="btn btn-warning fw-semibold active" data-filter="all">Semua (<?= $total_karya ?>)</button>
                 <button type="button" class="btn btn-outline-secondary" data-filter="perkuliahan">Proyek (<?= $hitung_pilar['perkuliahan'] ?>)</button>
-                <button type="button" class="btn btn-outline-secondary" data-filter="penelitian">Jurnal SINTA 1 (<?= $hitung_pilar['penelitian'] ?>)</button>
+                <button type="button" class="btn btn-outline-secondary" data-filter="penelitian">Riset &amp; Proposal (<?= $hitung_pilar['penelitian'] ?>)</button>
             </div>
         </div>
 
@@ -430,6 +485,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                         $sampul = 'pusaka-media/sampul_sentimen_brimo.jpg';
                         $gaya_img = 'object-position: center 14%;';
                     }
+                } elseif (stripos($item['judul_karya'], 'Proposal Tugas Akhir') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_proposal_ta_uim.png')) {
+                    $sampul = 'pusaka-media/sampul_proposal_ta_uim.png';
                 }
                 $stack = $item['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
@@ -472,7 +529,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                                 Detail &amp; Sitasi
                             </button>
                             <?php if ($ada_berkas): ?>
-                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Dokumen Laporan PDF">
+                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Dokumen PDF">
                                     <i class="bi bi-file-earmark-pdf-fill"></i>
                                 </a>
                             <?php endif; ?>
@@ -541,7 +598,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </div>
             </div>
             <div class="modal-footer">
-                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Laporan PDF</a>
+                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Dokumen PDF</a>
                 <a href="#" id="mBtnGithub" target="_blank" class="btn btn-outline-secondary d-none"><i class="bi bi-github me-1"></i>GitHub</a>
                 <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Sistem</a>
             </div>
@@ -580,7 +637,7 @@ document.getElementById('modalFotoTrah').addEventListener('show.bs.modal', e => 
 new Chart(document.getElementById('chartKompetensi'), {
     type: 'doughnut',
     data: {
-        labels: ['Pendidikan', 'Perkuliahan (Proyek)', 'Penelitian (Jurnal SINTA 1)', 'Pengabdian'],
+        labels: ['Pendidikan', 'Perkuliahan (Proyek)', 'Penelitian (Riset & Proposal)', 'Pengabdian'],
         datasets: [{
             data: [<?= $hitung_pilar['pendidikan'] ?>, <?= $hitung_pilar['perkuliahan'] ?>, <?= $hitung_pilar['penelitian'] ?>, <?= $hitung_pilar['pengabdian'] ?>],
             backgroundColor: ['#198754', '#0d6efd', '#d97706', '#0dcaf0'],
