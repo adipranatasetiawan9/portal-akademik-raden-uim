@@ -3,60 +3,34 @@ declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
 
-// Sinkronisasi otomatis proyek Sistem Cerdas Analisis Sentimen BRImo ke basis data
+// Sinkronisasi otomatis proyek BRImo (gambar screenshot rill + dokumen PDF) & genapkan 8 karya
 try {
-    $cek_brimo = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_github = ? OR judul_karya LIKE ? LIMIT 1");
-    $cek_brimo->execute(['https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-', '%BRImo%']);
-    $id_brimo = $cek_brimo->fetchColumn();
-
     $kolom_ada = [];
     foreach ($pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya") as $col) {
         $kolom_ada[] = $col['Field'];
     }
 
+    $gambar_brimo = file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')
+        ? 'pusaka-media/sampul_sentimen_brimo.png'
+        : (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.jpg') ? 'pusaka-media/sampul_sentimen_brimo.jpg' : '');
+
     $berkas_brimo = file_exists(__DIR__ . '/pusaka-media/laporan_blueprint_sentimen_brimo.pdf')
         ? 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'
         : '';
 
-    if (!$id_brimo) {
-        $data_baru = [
-            'pilar_babad'      => 'perkuliahan',
-            'kategori_karya'   => 'Sistem Cerdas Lanjut',
-            'judul_karya'      => 'Analisis Sentimen Ulasan Aplikasi BRImo (Naive Bayes)',
-            'ringkasan_karya'  => 'Aplikasi web Sistem Cerdas Lanjut (bimbingan DR. Miftahul Walid, M.Kom/M.Si) untuk mengklasifikasikan 1.482 ulasan aplikasi mobile banking BRImo di Google Play Store ke dalam sentimen Positif, Negatif, dan Netral menggunakan algoritma Multinomial Naive Bayes (akurasi 85,19% pada 297 data uji). Dilengkapi backend Flask, basis data SQLite, dashboard ringkasan, analisis batch unggah CSV, riwayat ulasan, dan halaman Admin berbasis session.',
-            'teknologi_stack'  => 'Python 3.14, Flask, Naive Bayes, SQLite, Bootstrap 5.3.3',
-            'tahun_akademik'   => '2026',
-            'tautan_demo'      => '',
-            'tautan_github'    => 'https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-',
-            'berkas_dokumen'   => $berkas_brimo,
-            'jumlah_apresiasi' => 1,
-            'jumlah_dilihat'   => 1,
-            'jumlah_unduh'     => 0,
-        ];
-        foreach ($kolom_ada as $k_col) {
-            if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                $data_baru[$k_col] = 'pusaka-media/sampul_sentimen_brimo.png';
-            }
-        }
-        $kolom_insert = [];
-        $nilai_insert = [];
-        foreach ($data_baru as $k => $v) {
-            if (in_array($k, $kolom_ada, true)) {
-                $kolom_insert[] = $k;
-                $nilai_insert[] = $v;
-            }
-        }
-        if ($kolom_insert) {
-            $tanda = implode(', ', array_fill(0, count($kolom_insert), '?'));
-            $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $kolom_insert) . ") VALUES ({$tanda})")->execute($nilai_insert);
-        }
-    } else {
+    $cek_brimo = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_github = ? OR judul_karya LIKE ? LIMIT 1");
+    $cek_brimo->execute(['https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-', '%BRImo%']);
+    $id_brimo = $cek_brimo->fetchColumn();
+
+    if ($id_brimo) {
         $upd_fields = [];
         $upd_vals = [];
-        foreach ($kolom_ada as $k_col) {
-            if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                $upd_fields[] = "{$k_col} = ?";
-                $upd_vals[] = 'pusaka-media/sampul_sentimen_brimo.png';
+        if ($gambar_brimo !== '') {
+            foreach ($kolom_ada as $k_col) {
+                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                    $upd_fields[] = "{$k_col} = ?";
+                    $upd_vals[] = $gambar_brimo;
+                }
             }
         }
         if ($berkas_brimo !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
@@ -66,6 +40,41 @@ try {
         if ($upd_fields) {
             $upd_vals[] = $id_brimo;
             $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_fields) . " WHERE id_pusaka = ?")->execute($upd_vals);
+        }
+    }
+
+    // Genapkan total karya menjadi 8 bila masih 7
+    $jml_sekarang = (int)$pdo->query("SELECT COUNT(*) FROM arsip_pusaka_karya")->fetchColumn();
+    if ($jml_sekarang === 7) {
+        $cek_k8 = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_demo LIKE ? OR judul_karya LIKE ? LIMIT 1");
+        $cek_k8->execute(['%support-masradenadi.vercel.app%', '%Portal Dukungan Publik%']);
+        if (!$cek_k8->fetchColumn()) {
+            $karya_8 = [
+                'pilar_babad'      => 'perkuliahan',
+                'kategori_karya'   => 'Proyek Web & Deployment',
+                'judul_karya'      => 'Portal Dukungan Publik & Apresiasi Karya Digital',
+                'ringkasan_karya'  => 'Aplikasi web responsif berbasis Bootstrap 5 dengan antarmuka glassmorphism dan integrasi pembayaran QRIS mandiri untuk dukungan pengembangan riset dan perangkat lunak mahasiswa Teknik Informatika UIM, di-deploy ke jaringan produksi Vercel.',
+                'teknologi_stack'  => 'HTML5, CSS3, Bootstrap 5.3.3, JavaScript, Vercel CLI',
+                'tahun_akademik'   => '2026',
+                'tautan_demo'      => 'https://support-masradenadi.vercel.app',
+                'tautan_github'    => 'https://github.com/adipranatasetiawan9',
+                'berkas_dokumen'   => '',
+                'jumlah_apresiasi' => 2,
+                'jumlah_dilihat'   => 3,
+                'jumlah_unduh'     => 0,
+            ];
+            $ins_cols = [];
+            $ins_vals = [];
+            foreach ($karya_8 as $k => $v) {
+                if (in_array($k, $kolom_ada, true)) {
+                    $ins_cols[] = $k;
+                    $ins_vals[] = $v;
+                }
+            }
+            if ($ins_cols) {
+                $ph = implode(', ', array_fill(0, count($ins_cols), '?'));
+                $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $ins_cols) . ") VALUES ({$ph})")->execute($ins_vals);
+            }
         }
     }
 } catch (Throwable $e) {
@@ -413,8 +422,14 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 $id = (int)$item['id_pusaka'];
                 $pilar = $item['pilar_babad'] ?? 'perkuliahan';
                 $sampul = tentukan_gambar_karya($item, __DIR__);
-                if (stripos($item['judul_karya'], 'BRImo') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')) {
-                    $sampul = 'pusaka-media/sampul_sentimen_brimo.png';
+                $gaya_img = '';
+                if (stripos($item['judul_karya'], 'BRImo') !== false) {
+                    if (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')) {
+                        $sampul = 'pusaka-media/sampul_sentimen_brimo.png';
+                    } elseif (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.jpg')) {
+                        $sampul = 'pusaka-media/sampul_sentimen_brimo.jpg';
+                        $gaya_img = 'object-position: center 14%;';
+                    }
                 }
                 $stack = $item['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
@@ -426,7 +441,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             <div class="col-md-6 col-lg-4 item-showcase" data-pilar="<?= htmlspecialchars($pilar) ?>">
                 <article class="card-clean h-100 d-flex flex-column">
                     <div class="cover-box position-relative">
-                        <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($item['judul_karya']) ?>">
+                        <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($item['judul_karya']) ?>" style="<?= $gaya_img ?>">
                         <span class="position-absolute top-0 start-0 m-3 badge <?= $pilar === 'penelitian' ? 'text-bg-warning text-dark fw-bold' : 'text-bg-dark' ?>">
                             <?= htmlspecialchars(strtoupper($item['kategori_karya'] ?? $pilar)) ?>
                         </span>
@@ -457,7 +472,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                                 Detail &amp; Sitasi
                             </button>
                             <?php if ($ada_berkas): ?>
-                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Naskah PDF">
+                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Dokumen Laporan PDF">
                                     <i class="bi bi-file-earmark-pdf-fill"></i>
                                 </a>
                             <?php endif; ?>
@@ -526,7 +541,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </div>
             </div>
             <div class="modal-footer">
-                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Naskah PDF</a>
+                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Laporan PDF</a>
                 <a href="#" id="mBtnGithub" target="_blank" class="btn btn-outline-secondary d-none"><i class="bi bi-github me-1"></i>GitHub</a>
                 <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Sistem</a>
             </div>
