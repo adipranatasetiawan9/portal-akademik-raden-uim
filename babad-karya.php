@@ -2,6 +2,22 @@
 declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
+// Sinkronisasi otomatis sampul halaman 1 & berkas PDF publikasi
+try {
+    $map_pdf = [
+        ['%Rancang Bangun Aplikasi Contoh Tugas UAS%', 'pusaka-media/sampul_artikel_siakad_uim.png', 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'],
+        ['%Proposal Tugas Akhir%Early Warning System%', 'pusaka-media/sampul_proposal_ta_uim.png', 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'],
+        ['%BRImo%', 'pusaka-media/sampul_sentimen_brimo.png', 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'],
+    ];
+    foreach ($map_pdf as $m) {
+        if (file_exists(__DIR__ . '/' . $m[1])) {
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET gambar_karya = ? WHERE judul_karya LIKE ?")->execute([$m[1], $m[0]]);
+        }
+        if (file_exists(__DIR__ . '/' . $m[2])) {
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET berkas_dokumen = ? WHERE judul_karya LIKE ?")->execute([$m[2], $m[0]]);
+        }
+    }
+} catch (Throwable $e) {}
 
 if (isset($_GET['unduh'])) {
     $id_unduh = (int)$_GET['unduh'];

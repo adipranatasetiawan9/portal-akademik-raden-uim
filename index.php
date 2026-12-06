@@ -2,134 +2,70 @@
 declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
+// Sinkronisasi otomatis sampul halaman 1 & berkas PDF publikasi
+try {
+    $map_pdf = [
+        ['%Rancang Bangun Aplikasi Contoh Tugas UAS%', 'pusaka-media/sampul_artikel_siakad_uim.png', 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'],
+        ['%Proposal Tugas Akhir%Early Warning System%', 'pusaka-media/sampul_proposal_ta_uim.png', 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'],
+        ['%BRImo%', 'pusaka-media/sampul_sentimen_brimo.png', 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'],
+    ];
+    foreach ($map_pdf as $m) {
+        if (file_exists(__DIR__ . '/' . $m[1])) {
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET gambar_karya = ? WHERE judul_karya LIKE ?")->execute([$m[1], $m[0]]);
+        }
+        if (file_exists(__DIR__ . '/' . $m[2])) {
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET berkas_dokumen = ? WHERE judul_karya LIKE ?")->execute([$m[2], $m[0]]);
+        }
+    }
+} catch (Throwable $e) {}
 
-// Sinkronisasi otomatis:
-// 1. Pembaruan PDF Naskah Artikel Ilmiah (27 halaman) & sampul rill BRImo
-// 2. Penambahan Proposal Tugas Akhir Bab I-IV (Dr. Hozairi) sehingga total karya menjadi 9
+// Sinkronisasi otomatis gambar sampul rill & file PDF untuk Jurnal SINTA 1, Proposal TA, dan BRImo
 try {
     $kolom_ada = [];
     foreach ($pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya") as $col) {
         $kolom_ada[] = $col['Field'];
     }
 
-    // A. Pastikan gambar rill BRImo & PDF Blueprint BRImo tetap sinkron
-    $gambar_brimo = file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')
-        ? 'pusaka-media/sampul_sentimen_brimo.png'
-        : (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.jpg') ? 'pusaka-media/sampul_sentimen_brimo.jpg' : '');
-    $berkas_brimo = file_exists(__DIR__ . '/pusaka-media/laporan_blueprint_sentimen_brimo.pdf')
-        ? 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'
-        : '';
+    $sinkron_karya = [
+        [
+            'like'   => '%Rancang Bangun Aplikasi Contoh Tugas UAS%',
+            'gambar' => 'pusaka-media/sampul_jurnal_sinta1_uim.png',
+            'pdf'    => 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf',
+        ],
+        [
+            'like'   => '%Proposal Tugas Akhir%Early Warning System%',
+            'gambar' => 'pusaka-media/sampul_proposal_ta_uim.png',
+            'pdf'    => 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf',
+        ],
+        [
+            'like'   => '%BRImo%',
+            'gambar' => 'pusaka-media/sampul_sentimen_brimo.png',
+            'pdf'    => 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf',
+        ],
+    ];
 
-    $cek_brimo = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE tautan_github = ? OR judul_karya LIKE ? LIMIT 1");
-    $cek_brimo->execute(['https://github.com/adipranatasetiawan9/Analisis-Sentimen-BRIMO-', '%BRImo%']);
-    if ($id_brimo = $cek_brimo->fetchColumn()) {
-        $upd_b = [];
-        $val_b = [];
-        if ($gambar_brimo !== '') {
-            foreach ($kolom_ada as $k_col) {
-                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                    $upd_b[] = "{$k_col} = ?";
-                    $val_b[] = $gambar_brimo;
+    foreach ($sinkron_karya as $sk) {
+        $stmt = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE judul_karya LIKE ? LIMIT 1");
+        $stmt->execute([$sk['like']]);
+        if ($id_row = $stmt->fetchColumn()) {
+            $sets = [];
+            $vals = [];
+            if (file_exists(__DIR__ . '/' . $sk['gambar'])) {
+                foreach ($kolom_ada as $k_col) {
+                    if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
+                        $sets[] = "{$k_col} = ?";
+                        $vals[] = $sk['gambar'];
+                    }
                 }
             }
-        }
-        if ($berkas_brimo !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
-            $upd_b[] = "berkas_dokumen = ?";
-            $val_b[] = $berkas_brimo;
-        }
-        if ($upd_b) {
-            $val_b[] = $id_brimo;
-            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_b) . " WHERE id_pusaka = ?")->execute($val_b);
-        }
-    }
-
-    // B. Perbarui PDF Naskah Artikel Ilmiah SIAKAD OBE-EWS (27 halaman, Dr. Hozairi)
-    $berkas_artikel = file_exists(__DIR__ . '/pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf')
-        ? 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'
-        : '';
-    $cek_artikel = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE judul_karya LIKE ? AND pilar_babad = 'penelitian' LIMIT 1");
-    $cek_artikel->execute(['%Rancang Bangun Aplikasi Contoh Tugas UAS%']);
-    if ($id_artikel = $cek_artikel->fetchColumn()) {
-        $upd_a = [
-            "ringkasan_karya = ?",
-            "teknologi_stack = ?"
-        ];
-        $val_a = [
-            "Naskah artikel ilmiah (27 halaman) Tugas UAS Mata Kuliah Seminar Tugas Akhir pada Program Studi Teknik Informatika Universitas Islam Madura (bimbingan Dr. Hozairi, S.T., M.T.) yang merancang SIAKAD OBE-EWS berbasis PHP 8 PDO, MariaDB, SAW, Early Warning System, dan pemetaan literatur PRISMA 2020.",
-            "PHP 8 (PDO), MariaDB (phpMyAdmin), Bootstrap 5, Chart.js, SAW & OBE, PRISMA 2020"
-        ];
-        if ($berkas_artikel !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
-            $upd_a[] = "berkas_dokumen = ?";
-            $val_a[] = $berkas_artikel;
-        }
-        $val_a[] = $id_artikel;
-        $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_a) . " WHERE id_pusaka = ?")->execute($val_a);
-    }
-
-    // C. Tambahkan Karya ke-9: Proposal Tugas Akhir Bab I-IV (Calon Pembimbing Dr. Hozairi, S.T., M.T.)
-    $berkas_proposal = file_exists(__DIR__ . '/pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf')
-        ? 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'
-        : '';
-    $sampul_proposal = file_exists(__DIR__ . '/pusaka-media/sampul_proposal_ta_uim.png')
-        ? 'pusaka-media/sampul_proposal_ta_uim.png'
-        : '';
-
-    $cek_prop = $pdo->prepare("SELECT id_pusaka FROM arsip_pusaka_karya WHERE judul_karya LIKE ? LIMIT 1");
-    $cek_prop->execute(['%Proposal Tugas Akhir%Early Warning System%']);
-    $id_prop = $cek_prop->fetchColumn();
-
-    if ($id_prop) {
-        $upd_p = [];
-        $val_p = [];
-        if ($berkas_proposal !== '' && in_array('berkas_dokumen', $kolom_ada, true)) {
-            $upd_p[] = "berkas_dokumen = ?";
-            $val_p[] = $berkas_proposal;
-        }
-        if ($sampul_proposal !== '') {
-            foreach ($kolom_ada as $k_col) {
-                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                    $upd_p[] = "{$k_col} = ?";
-                    $val_p[] = $sampul_proposal;
-                }
+            if (file_exists(__DIR__ . '/' . $sk['pdf']) && in_array('berkas_dokumen', $kolom_ada, true)) {
+                $sets[] = "berkas_dokumen = ?";
+                $vals[] = $sk['pdf'];
             }
-        }
-        if ($upd_p) {
-            $val_p[] = $id_prop;
-            $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $upd_p) . " WHERE id_pusaka = ?")->execute($val_p);
-        }
-    } else {
-        $data_prop = [
-            'pilar_babad'      => 'penelitian',
-            'kategori_karya'   => 'Proposal Tugas Akhir',
-            'judul_karya'      => 'Proposal Tugas Akhir: Rancang Bangun Sistem Informasi Akademik Berbasis OBE dengan Early Warning System dan Prediksi Capaian Mahasiswa pada UIM',
-            'ringkasan_karya'  => 'Naskah Proposal Tugas Akhir Bab I–IV (10 halaman, calon pembimbing Dr. Hozairi, S.T., M.T., NIDN. 0723038102) pada Program Studi Teknik Informatika Universitas Islam Madura yang mengintegrasikan SIAKAD OBE-EWS dengan pemodelan prediktif Random Forest, Logistic Regression, dan SMOTE untuk menangani ketidakseimbangan data nilai mahasiswa.',
-            'teknologi_stack'  => 'PHP 8 (PDO), MariaDB, Bootstrap 5, Python, Random Forest, Logistic Regression, SMOTE, SAW',
-            'tahun_akademik'   => '2026',
-            'tautan_demo'      => 'http://siakad-obe-uim.kesug.com',
-            'tautan_github'    => 'https://github.com/adipranatasetiawan9/siakad-capaian-obe-seminar-proposal-tugas-akhir',
-            'berkas_dokumen'   => $berkas_proposal,
-            'jumlah_apresiasi' => 2,
-            'jumlah_dilihat'   => 4,
-            'jumlah_unduh'     => 0,
-        ];
-        if ($sampul_proposal !== '') {
-            foreach ($kolom_ada as $k_col) {
-                if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $k_col)) {
-                    $data_prop[$k_col] = $sampul_proposal;
-                }
+            if ($sets) {
+                $vals[] = $id_row;
+                $pdo->prepare("UPDATE arsip_pusaka_karya SET " . implode(', ', $sets) . " WHERE id_pusaka = ?")->execute($vals);
             }
-        }
-        $ins_cols = [];
-        $ins_vals = [];
-        foreach ($data_prop as $k => $v) {
-            if (in_array($k, $kolom_ada, true)) {
-                $ins_cols[] = $k;
-                $ins_vals[] = $v;
-            }
-        }
-        if ($ins_cols) {
-            $ph = implode(', ', array_fill(0, count($ins_cols), '?'));
-            $pdo->prepare("INSERT INTO arsip_pusaka_karya (" . implode(', ', $ins_cols) . ") VALUES ({$ph})")->execute($ins_vals);
         }
     }
 } catch (Throwable $e) {
@@ -139,8 +75,9 @@ if (isset($_GET['api']) && $_GET['api'] === 'interaksi' && $_SERVER['REQUEST_MET
     header('Content-Type: application/json; charset=utf-8');
     $id_karya = (int)($_POST['id'] ?? 0);
     $jenis = $_POST['jenis'] ?? '';
-    if ($id_karya > 0 && in_array($jenis, ['apresiasi', 'lihat'], true)) {
-        $kolom = $jenis === 'apresiasi' ? 'jumlah_apresiasi' : 'jumlah_dilihat';
+    if ($id_karya > 0 && in_array($jenis, ['apresiasi', 'lihat', 'unduh'], true)) {
+        $map = ['apresiasi' => 'jumlah_apresiasi', 'lihat' => 'jumlah_dilihat', 'unduh' => 'jumlah_unduh'];
+        $kolom = $map[$jenis];
         $pdo->prepare("UPDATE arsip_pusaka_karya SET {$kolom} = {$kolom} + 1 WHERE id_pusaka = ?")->execute([$id_karya]);
         $stmt = $pdo->prepare("SELECT {$kolom} FROM arsip_pusaka_karya WHERE id_pusaka = ?");
         $stmt->execute([$id_karya]);
@@ -184,6 +121,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; background-color: var(--bs-tertiary-bg); line-height: 1.65; }
         h1, h2, h3, h4, .font-heading { font-family: 'Lora', serif; }
@@ -204,11 +142,12 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             border-color: #d97706;
         }
         .cover-box {
-            height: 185px;
+            height: 195px;
             overflow: hidden;
             border-bottom: 1px solid var(--bs-border-color);
             border-top-left-radius: 13px;
             border-top-right-radius: 13px;
+            background-color: #0f172a;
         }
         .cover-box img { width: 100%; height: 100%; object-fit: cover; }
         .badge-lang { font-size: 0.72rem; font-weight: 600; padding: 0.28em 0.6em; }
@@ -241,6 +180,19 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             height: auto;
             left: -71.5%;
             top: -424%;
+        }
+        #pdfCanvasWrap {
+            background: #1e293b;
+            max-height: 72vh;
+            overflow: auto;
+            text-align: center;
+            padding: 12px;
+        }
+        #pdfCanvas {
+            max-width: 100%;
+            height: auto;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+            background: #fff;
         }
     </style>
 </head>
@@ -329,8 +281,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                         </div>
                         <div class="col-6">
                             <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-50">
-                                <div class="fs-3 fw-bold text-success"><?= $total_unduhan ?></div>
-                                <div class="small text-light opacity-75">Unduhan Berkas</div>
+                                <div class="fs-3 fw-bold text-success" id="statTotalUnduh"><?= $total_unduhan ?></div>
+                                <div class="small text-light opacity-75">Baca / Unduh PDF</div>
                             </div>
                         </div>
                     </div>
@@ -463,7 +415,7 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
             <div>
                 <h3 class="h4 fw-bold mb-1">Dokumentasi Proyek Perangkat Lunak, Jurnal &amp; Proposal TA</h3>
-                <p class="small text-body-secondary mb-0">Seluruh karya terhubung dengan repositori GitHub dan dokumen PDF resmi.</p>
+                <p class="small text-body-secondary mb-0">Pengunjung dapat membaca dokumen PDF langsung di halaman ini atau mengunduhnya.</p>
             </div>
             <div class="btn-group btn-group-sm" role="group" id="filterPilarBeranda">
                 <button type="button" class="btn btn-warning fw-semibold active" data-filter="all">Semua (<?= $total_karya ?>)</button>
@@ -476,29 +428,40 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
             <?php foreach ($karya_pilihan as $item):
                 $id = (int)$item['id_pusaka'];
                 $pilar = $item['pilar_babad'] ?? 'perkuliahan';
+                $judul = $item['judul_karya'];
                 $sampul = tentukan_gambar_karya($item, __DIR__);
-                $gaya_img = '';
-                if (stripos($item['judul_karya'], 'BRImo') !== false) {
-                    if (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')) {
-                        $sampul = 'pusaka-media/sampul_sentimen_brimo.png';
-                    } elseif (file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.jpg')) {
-                        $sampul = 'pusaka-media/sampul_sentimen_brimo.jpg';
-                        $gaya_img = 'object-position: center 14%;';
-                    }
-                } elseif (stripos($item['judul_karya'], 'Proposal Tugas Akhir') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_proposal_ta_uim.png')) {
+
+                // Pastikan gambar rill muncul untuk Jurnal SINTA 1, Proposal TA, dan BRImo
+                if (stripos($judul, 'Rancang Bangun Aplikasi Contoh Tugas UAS') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_jurnal_sinta1_uim.png')) {
+                    $sampul = 'pusaka-media/sampul_jurnal_sinta1_uim.png';
+                } elseif (stripos($judul, 'Proposal Tugas Akhir') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_proposal_ta_uim.png')) {
                     $sampul = 'pusaka-media/sampul_proposal_ta_uim.png';
+                } elseif (stripos($judul, 'BRImo') !== false && file_exists(__DIR__ . '/pusaka-media/sampul_sentimen_brimo.png')) {
+                    $sampul = 'pusaka-media/sampul_sentimen_brimo.png';
                 }
+
+                // Tentukan jalur file PDF publik agar bisa langsung dibaca pengunjung di web
+                $berkas_rel = trim((string)($item['berkas_dokumen'] ?? ''));
+                if ($berkas_rel === '' || !file_exists(__DIR__ . '/' . $berkas_rel)) {
+                    if (stripos($judul, 'Rancang Bangun Aplikasi Contoh Tugas UAS') !== false && file_exists(__DIR__ . '/pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf')) {
+                        $berkas_rel = 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf';
+                    } elseif (stripos($judul, 'Proposal Tugas Akhir') !== false && file_exists(__DIR__ . '/pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf')) {
+                        $berkas_rel = 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf';
+                    } elseif (stripos($judul, 'BRImo') !== false && file_exists(__DIR__ . '/pusaka-media/laporan_blueprint_sentimen_brimo.pdf')) {
+                        $berkas_rel = 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf';
+                    }
+                }
+                $ada_berkas = ($berkas_rel !== '' && file_exists(__DIR__ . '/' . $berkas_rel));
+
                 $stack = $item['teknologi_stack'] ?? 'PHP 8, MariaDB (phpMyAdmin), Bootstrap 5.3.3';
                 $daftar_bahasa = array_filter(array_map('trim', explode(',', $stack)));
                 $apresiasi = (int)($item['jumlah_apresiasi'] ?? 0);
                 $dilihat = (int)($item['jumlah_dilihat'] ?? 0);
-                $berkas_rel = trim((string)($item['berkas_dokumen'] ?? ''));
-                $ada_berkas = ($berkas_rel !== '' && file_exists(__DIR__ . '/' . $berkas_rel));
             ?>
             <div class="col-md-6 col-lg-4 item-showcase" data-pilar="<?= htmlspecialchars($pilar) ?>">
                 <article class="card-clean h-100 d-flex flex-column">
                     <div class="cover-box position-relative">
-                        <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($item['judul_karya']) ?>" style="<?= $gaya_img ?>">
+                        <img src="<?= htmlspecialchars($sampul) ?>" alt="<?= htmlspecialchars($judul) ?>">
                         <span class="position-absolute top-0 start-0 m-3 badge <?= $pilar === 'penelitian' ? 'text-bg-warning text-dark fw-bold' : 'text-bg-dark' ?>">
                             <?= htmlspecialchars(strtoupper($item['kategori_karya'] ?? $pilar)) ?>
                         </span>
@@ -507,31 +470,33 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                         </span>
                     </div>
                     <div class="p-4 flex-grow-1 d-flex flex-column">
-                        <h5 class="fw-bold mb-2"><?= htmlspecialchars($item['judul_karya']) ?></h5>
+                        <h5 class="fw-bold mb-2"><?= htmlspecialchars($judul) ?></h5>
                         <p class="small text-body-secondary flex-grow-1"><?= htmlspecialchars(mb_strimwidth($item['ringkasan_karya'], 0, 155, '...')) ?></p>
                         <div class="d-flex flex-wrap gap-1 mb-3">
                             <?php foreach ($daftar_bahasa as $bhs): ?>
                                 <span class="badge bg-body-tertiary text-body border badge-lang"><?= htmlspecialchars($bhs) ?></span>
                             <?php endforeach; ?>
                         </div>
-                        <div class="d-flex align-items-center gap-1 pt-3 border-top">
+                        <div class="d-flex flex-wrap align-items-center gap-1 pt-3 border-top">
                             <button type="button" class="btn btn-sm btn-warning fw-semibold flex-grow-1"
                                 data-bs-toggle="modal" data-bs-target="#modalDetailKarya"
                                 data-id="<?= $id ?>"
                                 data-pilar="<?= htmlspecialchars($pilar) ?>"
-                                data-judul="<?= htmlspecialchars($item['judul_karya']) ?>"
+                                data-judul="<?= htmlspecialchars($judul) ?>"
                                 data-kategori="<?= htmlspecialchars(($item['kategori_karya'] ?? $pilar) . ' • ' . $item['tahun_akademik']) ?>"
                                 data-ringkasan="<?= htmlspecialchars($item['ringkasan_karya']) ?>"
                                 data-stack="<?= htmlspecialchars($stack) ?>"
                                 data-demo="<?= htmlspecialchars($item['tautan_demo'] ?? '') ?>"
                                 data-github="<?= htmlspecialchars($item['tautan_github'] ?? '') ?>"
-                                data-dokumen="<?= $ada_berkas ? 'babad-karya.php?unduh=' . $id : '' ?>">
+                                data-pdfurl="<?= $ada_berkas ? htmlspecialchars($berkas_rel) : '' ?>">
                                 Detail &amp; Sitasi
                             </button>
                             <?php if ($ada_berkas): ?>
-                                <a href="babad-karya.php?unduh=<?= $id ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Unduh Dokumen PDF">
-                                    <i class="bi bi-file-earmark-pdf-fill"></i>
-                                </a>
+                                <button type="button" class="btn btn-sm btn-primary fw-semibold"
+                                    onclick="bukaPembacaPdf(<?= $id ?>, <?= htmlspecialchars(json_encode($judul), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($berkas_rel), ENT_QUOTES, 'UTF-8') ?>)"
+                                    title="Baca PDF Langsung di Website">
+                                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Baca PDF
+                                </button>
                             <?php endif; ?>
                             <span class="small text-body-secondary px-1" title="Dilihat">
                                 <i class="bi bi-eye me-1"></i><span id="view-<?= $id ?>"><?= $dilihat ?></span>
@@ -552,6 +517,40 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
         </div>
     </section>
 </main>
+
+<!-- Modal Pembaca PDF Langsung di Website -->
+<div class="modal fade" id="modalBacaPdf" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white border-warning">
+                <div class="pe-2">
+                    <span class="badge bg-warning text-dark mb-1">PEMBACA DOKUMEN PDF ONLINE</span>
+                    <h6 class="modal-title fw-bold mb-0" id="pdfModalJudul"></h6>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="bg-body-tertiary border-bottom px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-secondary" id="btnPdfPrev"><i class="bi bi-chevron-left"></i> Sebelumnya</button>
+                    <span class="btn btn-light disabled fw-semibold" id="pdfPageInfo">Memuat...</span>
+                    <button type="button" class="btn btn-outline-secondary" id="btnPdfNext">Berikutnya <i class="bi bi-chevron-right"></i></button>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="#" id="btnPdfBukaTab" target="_blank" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Buka Layar Penuh
+                    </a>
+                    <a href="#" id="btnPdfUnduh" download class="btn btn-sm btn-warning fw-semibold">
+                        <i class="bi bi-download me-1"></i>Unduh PDF
+                    </a>
+                </div>
+            </div>
+            <div class="modal-body p-0" id="pdfCanvasWrap">
+                <div id="pdfLoadingMsg" class="text-white py-5 small">Memuat halaman dokumen PDF...</div>
+                <canvas id="pdfCanvas" class="d-none"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="modal fade" id="modalFotoTrah" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -598,7 +597,8 @@ $riwayat_baris = array_filter(array_map('trim', explode("\n", $riwayat_teks)));
                 </div>
             </div>
             <div class="modal-footer">
-                <a href="#" id="mBtnDokumen" target="_blank" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh Dokumen PDF</a>
+                <button type="button" id="mBtnBacaPdf" class="btn btn-primary d-none"><i class="bi bi-file-earmark-pdf-fill me-1"></i>Baca PDF di Sini</button>
+                <a href="#" id="mBtnUnduhPdf" download class="btn btn-outline-primary d-none"><i class="bi bi-download me-1"></i>Baca PDF</a>
                 <a href="#" id="mBtnGithub" target="_blank" class="btn btn-outline-secondary d-none"><i class="bi bi-github me-1"></i>GitHub</a>
                 <a href="#" id="mBtnDemo" target="_blank" class="btn btn-warning fw-semibold d-none"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Sistem</a>
             </div>
@@ -677,6 +677,82 @@ function kirimApresiasi(id, btn) {
         });
 }
 
+// Pembaca PDF Langsung di Browser menggunakan PDF.js
+if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+let pdfDocAktif = null;
+let pdfHalaman = 1;
+let pdfRendering = false;
+
+function renderHalamanPdf(num) {
+    if (!pdfDocAktif || pdfRendering) return;
+    pdfRendering = true;
+    pdfDocAktif.getPage(num).then(page => {
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        const viewport = page.getViewport({ scale: 1.45 });
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        page.render({ canvasContext: ctx, viewport: viewport }).promise.then(() => {
+            pdfRendering = false;
+            document.getElementById('pdfLoadingMsg').classList.add('d-none');
+            canvas.classList.remove('d-none');
+            document.getElementById('pdfPageInfo').textContent = `Halaman ${num} / ${pdfDocAktif.numPages}`;
+            document.getElementById('pdfCanvasWrap').scrollTop = 0;
+        });
+    });
+}
+
+function bukaPembacaPdf(id, judul, pdfUrl) {
+    const modalEl = document.getElementById('modalBacaPdf');
+    const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+    document.getElementById('pdfModalJudul').textContent = judul;
+    document.getElementById('btnPdfBukaTab').href = pdfUrl;
+    document.getElementById('btnPdfUnduh').href = pdfUrl;
+    document.getElementById('pdfLoadingMsg').textContent = 'Memuat halaman dokumen PDF...';
+    document.getElementById('pdfLoadingMsg').classList.remove('d-none');
+    document.getElementById('pdfCanvas').classList.add('d-none');
+    document.getElementById('pdfPageInfo').textContent = 'Memuat...';
+    modalInstance.show();
+
+    const fd = new FormData();
+    fd.append('id', id);
+    fd.append('jenis', 'unduh');
+    fetch('index.php?api=interaksi', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'ok') {
+                const statEl = document.getElementById('statTotalUnduh');
+                if (statEl) statEl.textContent = parseInt(statEl.textContent || '0', 10) + 1;
+            }
+        });
+
+    if (window.pdfjsLib) {
+        pdfjsLib.getDocument(pdfUrl).promise.then(doc => {
+            pdfDocAktif = doc;
+            pdfHalaman = 1;
+            renderHalamanPdf(pdfHalaman);
+        }).catch(() => {
+            document.getElementById('pdfLoadingMsg').innerHTML =
+                `Pratinjau langsung tidak tersedia di browser ini. <a href="${pdfUrl}" target="_blank" class="text-warning fw-bold">Klik di sini untuk membuka PDF</a>.`;
+        });
+    }
+}
+
+document.getElementById('btnPdfPrev').addEventListener('click', () => {
+    if (pdfDocAktif && pdfHalaman > 1) {
+        pdfHalaman--;
+        renderHalamanPdf(pdfHalaman);
+    }
+});
+document.getElementById('btnPdfNext').addEventListener('click', () => {
+    if (pdfDocAktif && pdfHalaman < pdfDocAktif.numPages) {
+        pdfHalaman++;
+        renderHalamanPdf(pdfHalaman);
+    }
+});
+
 const modalDetail = document.getElementById('modalDetailKarya');
 modalDetail.addEventListener('show.bs.modal', e => {
     const b = e.relatedTarget;
@@ -684,6 +760,7 @@ modalDetail.addEventListener('show.bs.modal', e => {
     const pilar = b.getAttribute('data-pilar');
     const judul = b.getAttribute('data-judul');
     const kat = b.getAttribute('data-kategori');
+    const pdfUrl = b.getAttribute('data-pdfurl');
     const tahun = kat.split('•').pop().trim();
     document.getElementById('mJudul').textContent = judul;
     document.getElementById('mKategori').textContent = kat;
@@ -711,7 +788,18 @@ modalDetail.addEventListener('show.bs.modal', e => {
     };
     setLink('mBtnDemo', b.getAttribute('data-demo'));
     setLink('mBtnGithub', b.getAttribute('data-github'));
-    setLink('mBtnDokumen', b.getAttribute('data-dokumen'));
+    setLink('mBtnUnduhPdf', pdfUrl);
+
+    const btnBaca = document.getElementById('mBtnBacaPdf');
+    if (pdfUrl) {
+        btnBaca.classList.remove('d-none');
+        btnBaca.onclick = () => {
+            bootstrap.Modal.getInstance(modalDetail).hide();
+            bukaPembacaPdf(id, judul, pdfUrl);
+        };
+    } else {
+        btnBaca.classList.add('d-none');
+    }
 });
 
 function salinSitasi() {
