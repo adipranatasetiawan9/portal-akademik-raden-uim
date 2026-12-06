@@ -224,16 +224,25 @@ function ambil_foto_trah(PDO $pdo, string $kunci_db, string $prefix_file, string
 }
 
 function tentukan_gambar_karya(array $item, string $base_dir): string {
-    $gambar = trim((string)($item['sampul_gambar'] ?? ''));
-    if ($gambar !== '') {
-        if (str_starts_with($gambar, 'http://') || str_starts_with($gambar, 'https://')) {
-            return $gambar;
-        }
-        if (file_exists($base_dir . '/' . ltrim($gambar, '/'))) {
-            return $gambar;
+    $judul = (string)($item['judul_karya'] ?? '');
+    $v = '?v=20261206b';
+    $map = [
+        'SIAKAD Capaian OBE' => 'pusaka-media/hd_siakad_obe.jpg',
+        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/hd_jurnal_sinta1.jpg',
+        'BRImo' => 'pusaka-media/hd_sentimen_brimo.jpg',
+        'Portal Dukungan Publik' => 'pusaka-media/hd_portal_web.jpg',
+        'Proposal Tugas Akhir' => 'pusaka-media/hd_proposal_ta.jpg',
+    ];
+    foreach ($map as $kata => $file) {
+        if (stripos($judul, $kata) !== false && file_exists($base_dir . '/' . $file)) {
+            return $file . $v;
         }
     }
-    return buat_ilustrasi_karya((int)($item['id_pusaka'] ?? 1), (string)($item['judul_karya'] ?? ''), (string)($item['pilar_babad'] ?? 'perkuliahan'));
+    $g = trim((string)($item['gambar_karya'] ?? ''));
+    if ($g !== '' && file_exists($base_dir . '/' . $g)) {
+        return $g . $v;
+    }
+    return 'pusaka-media/hd_siakad_obe.jpg' . $v;
 }
 
 function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
