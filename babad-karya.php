@@ -2,11 +2,35 @@
 declare(strict_types=1);
 require_once __DIR__ . '/sambungan_brankas.php';
 $pdo = buka_brankas_data();
+// Pembaruan otomatis gambar kartu riset SINTA & proyek aplikasi
+try {
+    $aturan_gambar = [
+        ['%SIAKAD Capaian OBE%', 'pusaka-media/cover_siakad_dashboard.jpg'],
+        ['%Rancang Bangun Aplikasi Contoh Tugas UAS%', 'pusaka-media/cover_jurnal_sinta1.jpg'],
+        ['%Proposal Tugas Akhir%', 'pusaka-media/cover_proposal_ml.jpg'],
+        ['%BRImo%', 'pusaka-media/cover_sentimen_brimo.jpg'],
+        ['%Portal Dukungan Publik%', 'pusaka-media/cover_portal_web.jpg'],
+    ];
+    $cols = [];
+    foreach ($pdo->query("SHOW COLUMNS FROM arsip_pusaka_karya") as $c) {
+        if (preg_match('/(gambar|sampul|foto|cover|thumb)/i', $c['Field'])) {
+            $cols[] = $c['Field'];
+        }
+    }
+    foreach ($aturan_gambar as [$pola, $img]) {
+        if (file_exists(__DIR__ . '/' . $img) && filesize(__DIR__ . '/' . $img) > 5000 && $cols) {
+            $set = implode(', ', array_map(fn($k) => "$k = ?", $cols));
+            $params = array_fill(0, count($cols), $img);
+            $params[] = $pola;
+            $pdo->prepare("UPDATE arsip_pusaka_karya SET $set WHERE judul_karya LIKE ?")->execute($params);
+        }
+    }
+} catch (Throwable $e) {}
 // Sinkronisasi otomatis sampul halaman 1 & berkas PDF publikasi
 try {
     $map_pdf = [
-        ['%Rancang Bangun Aplikasi Contoh Tugas UAS%', 'pusaka-media/sampul_artikel_siakad_uim.png', 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'],
-        ['%Proposal Tugas Akhir%Early Warning System%', 'pusaka-media/sampul_proposal_ta_uim.png', 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'],
+        ['%Rancang Bangun Aplikasi Contoh Tugas UAS%', 'pusaka-media/cover_jurnal_sinta1.jpg', 'pusaka-media/naskah_artikel_ilmiah_siakad_obe_ews_uim.pdf'],
+        ['%Proposal Tugas Akhir%Early Warning System%', 'pusaka-media/cover_proposal_ml.jpg', 'pusaka-media/proposal_tugas_akhir_bab_1_4_uim.pdf'],
         ['%BRImo%', 'pusaka-media/sampul_sentimen_brimo.png', 'pusaka-media/laporan_blueprint_sentimen_brimo.pdf'],
     ];
     foreach ($map_pdf as $m) {
