@@ -224,31 +224,23 @@ function ambil_foto_trah(PDO $pdo, string $kunci_db, string $prefix_file, string
 }
 
 function tentukan_gambar_karya(array $item, string $base_dir): string {
-    $judul = (string)($item['judul_karya'] ?? '');
-    $v = '?v=20261206f';
-    if (stripos($judul, 'BRImo') !== false) {
-        $g = trim((string)($item['gambar_karya'] ?? ''));
-        if ($g !== '' && file_exists($base_dir . '/' . $g)) {
-            return $g . $v;
-        }
-    }
-    $map = [
-        'BloodChain' => 'pusaka-media/vis_bloodchain.png',
-        '1448H' => 'pusaka-media/vis_server1448h.png',
-        'Sumenep' => 'pusaka-media/vis_sig_sumenep.png',
-        'UMKM' => 'pusaka-media/vis_umkm_promo.png',
-        'SIAKAD Capaian OBE' => 'pusaka-media/vis_siakad_obe.png',
-        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/vis_jurnal_sinta1.png',
-        'Portal Dukungan Publik' => 'pusaka-media/vis_portal_qris.png',
-        'Proposal Tugas Akhir' => 'pusaka-media/vis_proposal_ta.png',
-    ];
-    foreach ($map as $kata => $file) {
-        if (stripos($judul, $kata) !== false && file_exists($base_dir . '/' . $file)) {
-            return $file . $v;
-        }
-    }
     $g = trim((string)($item['gambar_karya'] ?? ''));
-    return ($g !== '' && file_exists($base_dir . '/' . $g)) ? $g . $v : 'pusaka-media/vis_siakad_obe.png' . $v;
+    if ($g !== '') {
+        if (preg_match('#^https?://#i', $g)) {
+            return $g;
+        }
+        $clean = ltrim($g, '/');
+        if (!preg_match('#/(vis_|hd_|cover_|sampul_)#i', '/' . $clean) && is_file($base_dir . '/' . $clean)) {
+            return $clean . '?v=' . @filemtime($base_dir . '/' . $clean);
+        }
+    }
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">'
+         . '<rect width="800" height="450" fill="#f1f5f9"/>'
+         . '<rect x="24" y="24" width="752" height="402" rx="16" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="8 8"/>'
+         . '<text x="400" y="218" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="600" fill="#475569">Belum Ada Foto Sampul</text>'
+         . '<text x="400" y="252" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#64748b">Unggah foto dari Galeri HP melalui menu Kendali</text>'
+         . '</svg>';
+    return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
 }
 
 function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
