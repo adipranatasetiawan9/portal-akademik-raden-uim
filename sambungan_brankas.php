@@ -225,13 +225,22 @@ function ambil_foto_trah(PDO $pdo, string $kunci_db, string $prefix_file, string
 
 function tentukan_gambar_karya(array $item, string $base_dir): string {
     $judul = (string)($item['judul_karya'] ?? '');
-    $v = '?v=20261206e';
+    $v = '?v=20261206f';
+    if (stripos($judul, 'BRImo') !== false) {
+        $g = trim((string)($item['gambar_karya'] ?? ''));
+        if ($g !== '' && file_exists($base_dir . '/' . $g)) {
+            return $g . $v;
+        }
+    }
     $map = [
-        'SIAKAD Capaian OBE' => 'pusaka-media/hd_siakad_obe.png',
-        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/hd_jurnal_sinta1.png',
-        'BRImo' => 'pusaka-media/hd_sentimen_brimo.png',
-        'Portal Dukungan Publik' => 'pusaka-media/hd_portal_web.png',
-        'Proposal Tugas Akhir' => 'pusaka-media/hd_proposal_ta.png',
+        'BloodChain' => 'pusaka-media/vis_bloodchain.png',
+        '1448H' => 'pusaka-media/vis_server1448h.png',
+        'Sumenep' => 'pusaka-media/vis_sig_sumenep.png',
+        'UMKM' => 'pusaka-media/vis_umkm_promo.png',
+        'SIAKAD Capaian OBE' => 'pusaka-media/vis_siakad_obe.png',
+        'Rancang Bangun Aplikasi Contoh Tugas UAS' => 'pusaka-media/vis_jurnal_sinta1.png',
+        'Portal Dukungan Publik' => 'pusaka-media/vis_portal_qris.png',
+        'Proposal Tugas Akhir' => 'pusaka-media/vis_proposal_ta.png',
     ];
     foreach ($map as $kata => $file) {
         if (stripos($judul, $kata) !== false && file_exists($base_dir . '/' . $file)) {
@@ -239,7 +248,7 @@ function tentukan_gambar_karya(array $item, string $base_dir): string {
         }
     }
     $g = trim((string)($item['gambar_karya'] ?? ''));
-    return ($g !== '' && file_exists($base_dir . '/' . $g)) ? $g . $v : 'pusaka-media/hd_siakad_obe.png' . $v;
+    return ($g !== '' && file_exists($base_dir . '/' . $g)) ? $g . $v : 'pusaka-media/vis_siakad_obe.png' . $v;
 }
 
 function buat_ilustrasi_karya(int $id, string $judul, string $pilar): string {
